@@ -3329,6 +3329,7 @@ KEU_VIEW.transaksi = () => {
       <div class="field"><label for="keuFJenis">Jenis</label><select id="keuFJenis"><option value="">Semua</option>${['masuk', 'keluar', 'transfer'].map((j) => `<option value="${j}"${F.jenis === j ? ' selected' : ''}>${j === 'masuk' ? 'Pemasukan' : j === 'keluar' ? 'Pengeluaran' : 'Transfer'}</option>`).join('')}</select></div>
       <div class="field"><label for="keuFAkun">Akun</label><select id="keuFAkun"><option value="">Semua akun</option>${D.akun.map((a) => `<option value="${esc(a.id)}"${F.akun === a.id ? ' selected' : ''}>${esc(a.nama)}</option>`).join('')}</select></div>
       <div class="field" style="flex:1 1 200px"><label for="keuFQ">Cari</label><input id="keuFQ" placeholder="Kategori atau catatan" value="${esc(F.q)}"></div>
+      <button class="btn secondary" type="button" data-keu-exp="transaksi" data-fmt="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button><button class="btn secondary" type="button" data-keu-exp="transaksi" data-fmt="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button>
     </div>
     <div class="keu-3" style="margin-top:16px"><div><span class="lbl">Uang masuk</span><b class="keu-in">${keuRp(masuk)}</b></div><div><span class="lbl">Uang keluar</span><b class="keu-out">${keuRp(keluar)}</b></div><div><span class="lbl">Selisih</span><b>${keuRp(masuk - keluar)}</b></div></div></div>
     <div class="card">${L.length ? keuGrouped(L) : '<div class="empty">Tidak ada transaksi untuk filter ini.</div>'}</div>`;
@@ -3339,7 +3340,7 @@ async function keuLoadLaporan() {
 }
 KEU_VIEW.laporan = () => {
   const R = KEU.lapData;
-  const head = `<div class="card"><div class="toolbar"><div class="field"><label for="keuLFrom">Dari</label><input type="date" id="keuLFrom" value="${esc(KEU.lap.from)}"></div><div class="field"><label for="keuLTo">Sampai</label><input type="date" id="keuLTo" value="${esc(KEU.lap.to)}"></div><div class="spacer"></div><button class="btn secondary" type="button" data-keu-act="csv"><svg class="ic"><use href="#i-download"/></svg>Download CSV</button></div></div>`;
+  const head = `<div class="card"><div class="toolbar"><div class="field"><label for="keuLFrom">Dari</label><input type="date" id="keuLFrom" value="${esc(KEU.lap.from)}"></div><div class="field"><label for="keuLTo">Sampai</label><input type="date" id="keuLTo" value="${esc(KEU.lap.to)}"></div><div class="spacer"></div><button class="btn secondary" type="button" data-keu-exp="laporan" data-fmt="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button><button class="btn secondary" type="button" data-keu-exp="laporan" data-fmt="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button></div></div>`;
   if (!R) return head + '<div class="empty">Memuat…</div>';
   if (R.error) return head + `<div class="card empty">${esc(R.error)}</div>`;
   const rows = (list) => list.map((x) => `<tr><td>${esc(x.kategori)}</td><td class="num">${keuRp(x.total)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">Belum ada</td></tr>';
@@ -3479,13 +3480,19 @@ function keuFormAkun(id) {
   keuFmtInput(document.getElementById('keuAS'));
 }
 
-function keuCsv() {
-  const rows = [['Tanggal', 'Jenis', 'Kategori', 'Akun', 'Akun tujuan', 'Metode', 'Jumlah', 'Beban', 'Catatan', 'Status']].concat(
-    KEU.data.trx.filter((t) => t.tgl >= KEU.lap.from && t.tgl <= KEU.lap.to).sort((x, y) => x.tgl.localeCompare(y.tgl))
-      .map((t) => [t.tgl, t.jenis, t.kategori, keuAkunNama(t.akun), t.akunTujuan ? keuAkunNama(t.akunTujuan) : '', t.metode || '', t.jumlah, typeof t.beban === 'number' ? t.beban : '', t.ket || '', t.batal ? 'Batal: ' + (t.alasanBatal || '') : '']));
-  const csv = '﻿' + rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a'); a.href = url; a.download = `transaksi-keuangan-${KEU.lap.from}-sd-${KEU.lap.to}.csv`;
+async function keuExport(jenis, format) {
+  let from, to;
+  if (jenis === 'transaksi') {
+    const bln = KEU.f.bulan || keuToday().slice(0, 7);
+    const [y, m] = bln.split('-').map(Number);
+    from = bln + '-01'; to = bln + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0');
+  } else { from = KEU.lap.from; to = KEU.lap.to; }
+  const qs = new URLSearchParams({ jenis, format, from, to, tipe: jenis === 'transaksi' ? KEU.f.jenis : '', akun: jenis === 'transaksi' ? KEU.f.akun : '' });
+  const res = await fetch('/api/keuangan/export?' + qs, { headers: authHeaders() });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); return alert(d.error || 'Gagal membuat file.'); }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = `${jenis === 'transaksi' ? 'transaksi' : 'laporan-keuangan'}-${from}-sd-${to}.${format}`;
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }
 
@@ -3495,10 +3502,10 @@ document.getElementById('page-keuangan').addEventListener('click', async (e) => 
   const add = e.target.closest('[data-keu-add]'); if (add) return keuFormTx(add.dataset.keuAdd);
   const tx = e.target.closest('[data-keu-tx]'); if (tx) return keuDetail(tx.dataset.keuTx);
   const ref = e.target.closest('[data-keu-ref]'); if (ref) return keuFormRef(ref.dataset.keuRef, ref.dataset.id);
+  const exp = e.target.closest('[data-keu-exp]'); if (exp) return keuExport(exp.dataset.keuExp, exp.dataset.fmt);
   const act = e.target.closest('[data-keu-act]'); if (!act) return;
   const a = act.dataset.keuAct;
   if (a === 'akun') return keuFormAkun(act.dataset.id);
-  if (a === 'csv') return keuCsv();
   if (a === 'seed') {
     act.disabled = true;
     try { for (const nama of ['Kas Tunai', 'Bank', 'QRIS']) await keuApi('/api/keuangan/akun', { method: 'POST', body: { nama, saldoAwal: 0 } }); KEU.tab = 'akun'; await loadKeuangan(); }

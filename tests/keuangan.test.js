@@ -67,3 +67,20 @@ test('validasi input', () => {
   assert.throws(() => keu.buatTransaksi(d, { jenis: 'keluar', jumlah: 10, tgl: '2026-11-10', akun: 'kas', kategori: 'Gaji' }, sumber), /Kategori/);
   assert.throws(() => keu.buatTransaksi(d, { jenis: 'transfer', jumlah: 10, tgl: '2026-11-10', akun: 'kas', akunTujuan: 'kas' }, sumber), /sama/);
 });
+
+test('export laporan: 4 sheet, angka tetap angka; CSV memuat semua tabel', () => {
+  const d = dataContoh();
+  d.trx.push(keu.buatTransaksi(d, { jenis: 'masuk', jumlah: 6000000, tgl: '2026-11-10', akun: 'kas', kategori: 'Penjualan toko', metode: 'QRIS' }, sumber));
+  d.trx.push(keu.buatTransaksi(d, { ref: { tipe: 'gaji', id: '2026-10-26_2026-11-25' }, akun: 'kas', tgl: '2026-11-26' }, sumber));
+  const gaya = { bold: 1, header: 2, total: 3 };
+  const sheets = keu.tabelExport(d, 'laporan', '2026-11-01', '2026-11-30', {}, gaya);
+  assert.deepStrictEqual(sheets.map((s) => s.name), ['Laba Rugi', 'Penjualan per Metode', 'Arus Kas', 'Transaksi']);
+  const laba = sheets[0].rows.find((r) => r[0] && r[0].v === 'Laba bersih');
+  assert.strictEqual(laba[1].v, 1700000);
+  const csv = keu.keCsv(sheets);
+  assert.match(csv, /"Laba bersih","1700000"/);
+  assert.match(csv, /"QRIS","1","6000000"/);
+  const tr = keu.tabelExport(d, 'transaksi', '2026-11-01', '2026-11-30', { jenis: 'masuk' }, gaya);
+  assert.strictEqual(tr.length, 1);
+  assert.strictEqual(tr[0].rows.filter((r) => r[1] === 'Pengeluaran').length, 0);
+});

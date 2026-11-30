@@ -2929,6 +2929,20 @@ function reasonLabelAbsen(reason) {
         if (!keu.isDate(from) || !keu.isDate(to) || from > to) return sendJSON(res, 400, { error: 'Periode tidak valid.' });
         return sendJSON(res, 200, keu.laporan(data, from, to));
       }
+      if (pathName === '/api/keuangan/export' && req.method === 'GET') {
+        const q = (k) => url.searchParams.get(k) || '';
+        const from = q('from'), to = q('to'), jenis = q('jenis') === 'transaksi' ? 'transaksi' : 'laporan', format = q('format') === 'csv' ? 'csv' : 'xlsx';
+        if (!keu.isDate(from) || !keu.isDate(to) || from > to) return sendJSON(res, 400, { error: 'Periode tidak valid.' });
+        const sheets = keu.tabelExport(data, jenis, from, to, { jenis: q('tipe'), akun: q('akun') },
+          { bold: XLSX_STYLE.BOLD, header: XLSX_STYLE.BOLD_UNDERLINE, total: XLSX_STYLE.BOLD_TOPBORDER });
+        const nama = `${jenis === 'transaksi' ? 'transaksi' : 'laporan-keuangan'}-${from}-sd-${to}`;
+        if (format === 'csv') {
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nama}.csv"` });
+          return res.end(keu.keCsv(sheets));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nama}.xlsx"` });
+        return res.end(buildXlsx(sheets));
+      }
       // Simpan akun kas (baru atau ubah). Akun pertama sekaligus menetapkan tanggal mulai pembukuan.
       if (pathName === '/api/keuangan/akun' && req.method === 'POST') {
         const body = await bacaBody();
