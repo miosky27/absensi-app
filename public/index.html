@@ -386,6 +386,11 @@ let currentProfile = null;
 let lastPage = 'dashboard';
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Tanggal "hari ini" harus dihitung di zona waktu Jakarta, bukan UTC (new Date().toISOString()),
+// supaya antara jam 00:00-06:59 WIB (saat UTC masih tanggal kemarin) bulan/tanggal yang dipakai
+// tetap cocok dengan today.dateKey dari server, sehingga status absensi & tombol MASUK tidak macet.
+function jakartaDateKey() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }
+function jakartaMonthKey() { return jakartaDateKey().slice(0, 7); }
 function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   return ((parts[0] || '?')[0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
@@ -455,7 +460,7 @@ async function masukDenganNomor(phone, dariSimpanan) {
     bottomNav.style.display = 'flex';
     phoneStatus.className = 'status';
     showPage('dashboard');
-    historyMonthInput.value = new Date().toISOString().slice(0, 7);
+    historyMonthInput.value = jakartaMonthKey();
     loadHistory(true);
     checkNotifDot();
   } catch (e) {
@@ -642,7 +647,7 @@ async function loadHistory(alsoSilentDistance) {
   historyList.innerHTML = '';
   historyEmpty.textContent = 'Memuat...';
   try {
-    const month = historyMonthInput.value || new Date().toISOString().slice(0, 7);
+    const month = historyMonthInput.value || jakartaMonthKey();
     historyMonthInput.value = month;
     const [y, m] = month.split('-').map(Number);
     document.getElementById('histMonthLabel').textContent = `${BULAN[m - 1]} ${y}`;
@@ -940,7 +945,7 @@ photoInput.addEventListener('change', async () => {
         const data = await res.json();
         if (!res.ok) return showStatus(actionStatus, data.error || 'Gagal mengirim absen', 'err');
         showStatus(actionStatus, data.message, data.withinRadius ? 'ok' : 'warn');
-        historyMonthInput.value = new Date().toISOString().slice(0, 7);
+        historyMonthInput.value = jakartaMonthKey();
         loadHistory();
       } catch (e) {
         showStatus(actionStatus, 'Gagal mengirim: ' + e.message, 'err');
