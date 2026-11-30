@@ -1,6 +1,6 @@
-# Aplikasi Absensi Karyawan
+# Erly's Hub
 
-Absen dengan foto + lokasi GPS + waktu otomatis. Admin bisa lihat laporan harian dan rekap bulanan.
+Aplikasi internal Erly's Cake & Bakery: absensi (foto + lokasi GPS), jadwal, izin/cuti, gaji, kasbon, dan keuangan (kas, pemasukan, pengeluaran, laporan laba rugi).
 
 ## Kenapa bukan "link Claude" langsung?
 

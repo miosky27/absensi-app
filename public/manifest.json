@@ -1,11 +1,15 @@
 {
-  "name": "Absensi Erly's Cake & Bakery",
-  "short_name": "Absensi",
+  "name": "Erly's Hub",
+  "short_name": "Erly's Hub",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#faf5ec",
   "theme_color": "#702464",
   "icons": [
-    { "src": "/logo.png", "sizes": "473x305", "type": "image/png" }
+    {
+      "src": "/logo.png",
+      "sizes": "473x305",
+      "type": "image/png"
+    }
   ]
 }

@@ -3098,7 +3098,7 @@ function bersihkanFotoLama() {
 }
 
 server.listen(PORT, () => {
-  console.log(`Absensi app jalan di http://localhost:${PORT}`);
+  console.log(`Erly's Hub jalan di http://localhost:${PORT}`);
   setTimeout(bersihkanFotoLama, 60 * 1000);
   setInterval(bersihkanFotoLama, 6 * 60 * 60 * 1000);
 });

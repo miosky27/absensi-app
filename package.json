@@ -1,7 +1,7 @@
 {
   "name": "absensi-app",
   "version": "1.0.0",
-  "description": "Aplikasi absensi karyawan: foto + lokasi + waktu, laporan harian & rekap bulanan",
+  "description": "Erly's Hub: absensi, gaji, kasbon, dan keuangan Erly's Cake & Bakery",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
