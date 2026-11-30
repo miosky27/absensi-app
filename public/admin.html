@@ -340,6 +340,60 @@
     .jadwal-table .jd-libur { color:#c5221f; font-weight:800; background:#fdecea; }
     .jadwal-keterangan { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; font-size:12px; }
     .jadwal-keterangan .sw { display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:middle; margin-right:6px; border:1px solid var(--line); }
+  /* ---- Keuangan ---- */
+  .keu-acts { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px; }
+  .keu-big { height:56px; border:0; border-radius:14px; font-family:inherit; font-size:15px; font-weight:800; color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .keu-big.in { background:var(--green); } .keu-big.out { background:var(--red); }
+  .keu-big:focus-visible, .keu-tx:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+  .keu-in { color:var(--green); } .keu-out { color:var(--red); }
+  .keu-akun-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; margin-bottom:18px; }
+  .keu-akun { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .keu-akun .lbl { font-size:12px; color:var(--muted); } .keu-akun b { display:block; font-size:18px; font-weight:800; white-space:nowrap; margin-top:2px; }
+  .keu-pending { border-color:#f0d49a; background:#fffaf0; }
+  .keu-pend-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-top:1px solid #f3e4c4; flex-wrap:wrap; }
+  .keu-pend-row:first-of-type { border-top:0; }
+  .keu-pend-row .nm { font-weight:700; font-size:13px; } .keu-pend-row .sb { font-size:12px; color:var(--muted); margin-top:2px; }
+  .keu-pend-row .r { display:flex; align-items:center; gap:10px; margin-left:auto; }
+  .keu-pend-row .r b { white-space:nowrap; }
+  .keu-day { display:flex; justify-content:space-between; gap:10px; padding:12px 2px 6px; font-size:12px; font-weight:700; color:var(--muted); border-bottom:1px solid var(--line); }
+  .keu-tx { display:grid; grid-template-columns:38px minmax(0,1fr) auto; gap:12px; align-items:center; width:100%; padding:11px 2px; background:none; border:0; border-bottom:1px solid #f4ede5; text-align:left; font-family:inherit; color:inherit; cursor:pointer; }
+  .keu-tx:hover { background:#fcf8f4; }
+  .keu-ic { width:38px; height:38px; border-radius:11px; display:grid; place-items:center; font-weight:800; font-size:15px; }
+  .keu-ic.m { background:var(--green-soft); color:var(--green); } .keu-ic.k { background:var(--red-soft); color:var(--red); } .keu-ic.t { background:var(--plum-50); color:var(--plum); }
+  .keu-tx .t1 { display:block; font-weight:700; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .keu-tx .t2 { display:block; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .keu-tx .amt { font-weight:800; font-size:14px; white-space:nowrap; text-align:right; }
+  .keu-tx.batal { opacity:.45; } .keu-tx.batal .amt { text-decoration:line-through; }
+  .keu-bars { display:flex; align-items:flex-end; gap:8px; height:140px; }
+  .keu-bar { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; height:100%; justify-content:flex-end; }
+  .keu-bar .pair { display:flex; gap:3px; align-items:flex-end; justify-content:center; width:100%; height:100%; }
+  .keu-bar i { display:block; width:38%; max-width:16px; min-height:2px; border-radius:4px 4px 0 0; }
+  .keu-bar i.a { background:var(--green); } .keu-bar i.b { background:var(--red); }
+  .keu-bar span { font-size:11px; color:var(--muted); }
+  .keu-legend { display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:8px; }
+  .keu-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  .keu-cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
+  .keu-lr td { padding:9px 4px; } .keu-lr tr.tot td { font-weight:800; border-bottom:2px solid var(--text); }
+  .keu-lr tr.grp td { padding-top:16px; font-weight:700; border-bottom:0; }
+  .keu-amtin { font-size:24px !important; font-weight:800; }
+  .keu-seg3 { display:grid !important; grid-template-columns:repeat(3,1fr); width:100%; margin-bottom:14px; }
+  .keu-seg3 .tab { text-align:center; }
+  .keu-3 { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+  .keu-3 .lbl { font-size:12px; color:var(--muted); } .keu-3 b { display:block; font-size:18px; white-space:nowrap; }
+  @media (max-width:860px) {
+    .keu-cols { grid-template-columns:minmax(0,1fr); }
+    .keu-3 { grid-template-columns:minmax(0,1fr); gap:6px; }
+    .keu-3 > div { display:flex; justify-content:space-between; align-items:baseline; }
+    .keu-3 b { font-size:16px; }
+    #page-keuangan .seg { overflow-x:auto; }
+    #page-keuangan .kpi-grid { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    #page-keuangan .kpi.primary { display:flex; grid-column:1 / -1; }
+    #page-keuangan .kpi .num { font-size:clamp(17px, 5vw, 22px); white-space:nowrap; }
+    #page-keuangan .kpi.primary .num { font-size:26px; }
+    #page-keuangan .kpi:last-child { grid-column:1 / -1; }
+    #page-keuangan .keu-akun-grid { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    #page-keuangan .keu-akun b { font-size:16px; }
+  }
 </style>
 
 </head>
@@ -354,6 +408,7 @@
     <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-cash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a1 1 0 0 1 1 1v3"/><path d="M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3"/><path d="M21 12h-4a2 2 0 0 0 0 4h4z"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></symbol>
@@ -401,6 +456,7 @@
     <nav class="sidebar">
       <div class="sidebar-logo"><img src="/logo-white.png" alt="Erly's Cake & Bakery" /></div>
       <div class="side-item active" data-page="dashboard"><svg class="ic"><use href="#i-dashboard"/></svg><span>Dashboard</span></div>
+      <div class="side-item desktop-only" data-page="keuangan"><svg class="ic"><use href="#i-wallet"/></svg><span>Keuangan</span><span class="side-badge" id="sideBadgeKeu"></span></div>
       <div class="side-item" data-page="pegawai"><svg class="ic"><use href="#i-users"/></svg><span>Karyawan</span></div>
       <div class="side-item desktop-only" data-page="ijincuti"><svg class="ic"><use href="#i-calendar"/></svg><span>Izin / Cuti</span><span class="side-badge" id="sideBadgeLeave"></span></div>
       <div class="side-item" data-page="gaji" data-mobile-order="4"><svg class="ic"><use href="#i-card"/></svg><span>Gaji</span></div>
@@ -744,6 +800,21 @@
       </div>
 
       <!-- ================= KASBON ================= -->
+      <!-- ================= KEUANGAN ================= -->
+      <div id="page-keuangan" class="page" style="display:none">
+        <div class="page-head">
+          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Keuangan</h2><div class="page-sub" id="keuSubtitle">Kas, pemasukan, pengeluaran, dan laporan</div></div></div>
+          <div class="page-head-actions"><button class="btn secondary" type="button" data-keu-add="transfer">Transfer</button><button class="btn" type="button" data-keu-add="masuk"><svg class="ic"><use href="#i-plus"/></svg>Catat</button></div>
+        </div>
+        <div class="seg" id="keuTabs">
+          <div class="tab active" data-keutab="ringkasan">Ringkasan</div>
+          <div class="tab" data-keutab="transaksi">Transaksi</div>
+          <div class="tab" data-keutab="laporan">Laporan</div>
+          <div class="tab" data-keutab="akun">Akun</div>
+        </div>
+        <div id="keuBody"><div class="empty">Memuat…</div></div>
+      </div>
+
       <div id="page-kasbon" class="page" style="display:none">
         <div class="page-head">
           <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Kasbon</h2><div class="page-sub" id="kasbonSubtitle"></div></div></div>
@@ -841,6 +912,7 @@
       <div id="page-lainnya" class="page" style="display:none">
         <div class="page-head"><div><h2 class="page-title">Lainnya</h2></div></div>
         <div class="lainnya-hero"><div class="avatar">AD</div><div><div class="strong">Admin</div><div style="font-size:12px;color:#e5d3e1">Erly's Cake &amp; Bakery</div></div></div>
+        <div class="lainnya-item" data-goto="keuangan"><span class="ic-box"><svg class="ic"><use href="#i-wallet"/></svg></span>Keuangan<span class="badge pending" id="lainnyaKeuBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="ijincuti"><span class="ic-box"><svg class="ic"><use href="#i-calendar"/></svg></span>Izin / Cuti<span class="badge pending" id="lainnyaLeaveBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="kasbon"><span class="ic-box"><svg class="ic"><use href="#i-cash"/></svg></span>Kasbon<span class="badge pending" id="lainnyaKasbonBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="jadwal"><span class="ic-box"><svg class="ic"><use href="#i-calendar"/></svg></span>Jadwal Kerja<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
@@ -848,6 +920,14 @@
         <button class="btn secondary" type="button" id="logoutBtnM" style="width:100%;color:var(--red)"><svg class="ic"><use href="#i-logout"/></svg>Keluar</button>
       </div>
     </main>
+  </div>
+</div>
+
+<div id="keuOverlay" class="modal-overlay">
+  <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="keuModalTitle">
+    <div class="modal-head"><h3 id="keuModalTitle"></h3><button class="modal-close" type="button" data-keu-close aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body" id="keuModalBody"></div>
+    <div class="modal-foot"><div class="right"><span class="modal-msg" id="keuModalMsg"></span><button class="btn secondary" type="button" data-keu-close>Batal</button><button class="btn" type="button" id="keuModalOk">Simpan</button></div></div>
   </div>
 </div>
 
@@ -1431,11 +1511,11 @@ document.getElementById('jadwalShareConfirm').addEventListener('click', async ()
 });
 
 // ---- Navigasi sidebar / bottom nav ----
-const PAGES = ['dashboard','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting','lainnya'];
+const PAGES = ['dashboard','keuangan','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting','lainnya'];
 function goPage(page) {
   document.querySelectorAll('.side-item[data-page]').forEach((t) => t.classList.toggle('active', t.dataset.page === page));
   // Halaman yang di HP ada di menu Lainnya: tandai juga item Lainnya di bottom nav.
-  if (['ijincuti', 'kasbon', 'jadwal', 'setting'].includes(page)) document.querySelector('.side-item[data-page="lainnya"]').classList.add('active');
+  if (['keuangan', 'ijincuti', 'kasbon', 'jadwal', 'setting'].includes(page)) document.querySelector('.side-item[data-page="lainnya"]').classList.add('active');
   PAGES.forEach((name) => { document.getElementById('page-' + name).style.display = (name === page) ? 'block' : 'none'; });
   document.body.classList.toggle('on-dashboard', page === 'dashboard');
   window.scrollTo(0, 0);
@@ -1444,6 +1524,8 @@ function goPage(page) {
   if (page === 'kasbon') loadKasbon();
   if (page === 'jadwal') loadJadwal();
   if (page === 'gaji') loadGaji();
+  if (page === 'keuangan') loadKeuangan();
+  if (page === 'dashboard' && typeof keuBadgeRefresh === 'function') keuBadgeRefresh();
 }
 document.querySelectorAll('.side-item[data-page]').forEach((item) => {
   item.addEventListener('click', () => goPage(item.dataset.page));
@@ -3141,6 +3223,293 @@ function openOverlay(src) {
 document.getElementById('overlay').addEventListener('click', () => {
   document.getElementById('overlay').style.display = 'none';
 });
+
+// ================= KEUANGAN =================
+// Kas & akun, pemasukan/pengeluaran, laporan. Kasbon & gaji tidak diinput di sini:
+// kasbon yang disetujui dan periode gaji yang dikunci muncul di "Perlu dicatat".
+const KEU = { data: null, tab: 'ringkasan', f: { bulan: '', jenis: '', akun: '', q: '' }, lap: { from: '', to: '' }, lapData: null };
+const keuRp = (n) => (n < 0 ? '-' : '') + 'Rp' + Math.abs(Math.round(n || 0)).toLocaleString('id-ID');
+const keuNum = (v) => parseInt(String(v || '').replace(/\D/g, ''), 10) || 0;
+const keuToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const KEU_BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const keuTgl = (s) => { if (!s) return '-'; const [y, m, d] = s.split('-'); return +d + ' ' + KEU_BLN[+m - 1] + ' ' + y; };
+const keuAkunNama = (id) => ((KEU.data && KEU.data.akun.find((a) => a.id === id)) || {}).nama || '-';
+const keuAktif = () => KEU.data.trx.filter((t) => !t.batal);
+const KEU_NON_LR = ['Modal masuk', 'Prive (ambil pribadi)', 'Kasbon karyawan', 'Transfer antar akun'];
+const keuLR = (t) => t.jenis !== 'transfer' && !KEU_NON_LR.includes(t.kategori);
+const keuSum = (list, jenis) => list.filter((t) => t.jenis === jenis && keuLR(t)).reduce((s, t) => s + (typeof t.beban === 'number' ? t.beban : t.jumlah), 0);
+function keuFmtInput(el) { el.addEventListener('input', () => { const n = keuNum(el.value); el.value = n ? n.toLocaleString('id-ID') : ''; }); }
+
+async function keuApi(pathName, opts = {}) {
+  const res = await fetch(pathName, { method: opts.method || 'GET', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Gagal memproses permintaan.');
+  return data;
+}
+
+async function loadKeuangan() {
+  if (!KEU.f.bulan) KEU.f.bulan = keuToday().slice(0, 7);
+  if (!KEU.lap.from) { KEU.lap.from = keuToday().slice(0, 8) + '01'; KEU.lap.to = keuToday(); }
+  try { KEU.data = await keuApi('/api/keuangan'); } catch (e) { document.getElementById('keuBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; return; }
+  keuBadge();
+  if (KEU.tab === 'laporan') await keuLoadLaporan();
+  keuRender();
+}
+function keuBadge() {
+  const n = KEU.data ? KEU.data.perluDicatat.kasbon.length + KEU.data.perluDicatat.gaji.length : 0;
+  const b = document.getElementById('sideBadgeKeu'); if (b) b.textContent = n ? String(n) : '';
+  const m = document.getElementById('lainnyaKeuBadge'); if (m) { m.textContent = n ? n + ' perlu dicatat' : ''; m.style.display = n ? '' : 'none'; }
+}
+
+function keuTxRow(t) {
+  const k = t.jenis === 'masuk' ? 'm' : t.jenis === 'keluar' ? 'k' : 't';
+  const sign = k === 'm' ? '+' : k === 'k' ? '-' : '';
+  const cls = k === 'm' ? 'keu-in' : k === 'k' ? 'keu-out' : '';
+  const sub = t.jenis === 'transfer' ? esc(keuAkunNama(t.akun)) + ' → ' + esc(keuAkunNama(t.akunTujuan))
+    : esc(keuAkunNama(t.akun)) + (t.metode ? ' · ' + esc(t.metode) : '') + (t.ket ? ' · ' + esc(t.ket) : '');
+  return `<button type="button" class="keu-tx${t.batal ? ' batal' : ''}" data-keu-tx="${esc(t.id)}"><span class="keu-ic ${k}">${k === 'm' ? '↓' : k === 'k' ? '↑' : '⇄'}</span><span><span class="t1">${esc(t.kategori)}${t.batal ? ' (dibatalkan)' : ''}</span><span class="t2">${sub}</span></span><span class="amt ${cls}">${sign}${keuRp(t.jumlah)}</span></button>`;
+}
+function keuGrouped(list) {
+  const by = {};
+  list.forEach((t) => { (by[t.tgl] = by[t.tgl] || []).push(t); });
+  return Object.keys(by).sort().reverse().map((d) => {
+    const ts = by[d].sort((a, b) => String(b.dibuat).localeCompare(String(a.dibuat)));
+    const m = ts.filter((t) => !t.batal && t.jenis === 'masuk').reduce((s, t) => s + t.jumlah, 0);
+    const k = ts.filter((t) => !t.batal && t.jenis === 'keluar').reduce((s, t) => s + t.jumlah, 0);
+    return `<div class="keu-day"><span>${keuTgl(d)}</span><span><span class="keu-in">+${keuRp(m)}</span> · <span class="keu-out">-${keuRp(k)}</span></span></div>` + ts.map(keuTxRow).join('');
+  }).join('');
+}
+
+const KEU_VIEW = {};
+KEU_VIEW.ringkasan = () => {
+  const D = KEU.data;
+  if (!D.akun.length) return `<div class="card"><h3 class="card-title">Mulai pembukuan</h3><p class="hint" style="margin:6px 0 16px">Buat akun tempat uang usaha disimpan. Saldo awal bisa diisi sesuai catatan di buku saat ini. Kasbon dan gaji yang dicatat sejak hari ini otomatis muncul di sini untuk dicatat ke kas.</p><button class="btn" type="button" data-keu-act="seed">Buat akun: Kas Tunai, Bank, QRIS</button></div>`;
+  const t0 = keuToday(), m0 = t0.slice(0, 7), A = keuAktif();
+  const hari = A.filter((t) => t.tgl === t0), bln = A.filter((t) => t.tgl.startsWith(m0));
+  const hm = keuSum(hari, 'masuk'), hk = keuSum(hari, 'keluar'), bm = keuSum(bln, 'masuk'), bk = keuSum(bln, 'keluar');
+  const total = D.akun.reduce((s, a) => s + a.saldo, 0);
+  const P = D.perluDicatat;
+  const pend = P.kasbon.length + P.gaji.length ? `<div class="card keu-pending"><div class="card-head"><h3 class="card-title">Perlu dicatat ke kas</h3><span class="hint">Pilih akun pembayar, lalu Catat</span></div>
+    ${P.gaji.map((g) => `<div class="keu-pend-row"><div><div class="nm">Gaji periode ${keuTgl(g.from)} – ${keuTgl(g.to)}</div><div class="sb">${g.karyawan} karyawan · beban gaji ${keuRp(g.beban)}${g.kasbon ? ' (termasuk potongan kasbon ' + keuRp(g.kasbon) + ')' : ''}</div></div><div class="r"><b class="keu-out">-${keuRp(g.bersih)}</b><button class="btn small" type="button" data-keu-ref="gaji" data-id="${esc(g.id)}">Catat</button></div></div>`).join('')}
+    ${P.kasbon.map((k) => `<div class="keu-pend-row"><div><div class="nm">Kasbon ${esc(k.employee)}</div><div class="sb">${keuTgl(k.tanggal)} · ${k.jenis === 'cicil' ? 'Cicil' : 'Potong lunas'}${k.catatan ? ' · ' + esc(k.catatan) : ''}</div></div><div class="r"><b class="keu-out">-${keuRp(k.jumlah)}</b><button class="btn small" type="button" data-keu-ref="kasbon" data-id="${esc(k.id)}">Catat</button></div></div>`).join('')}
+  </div>` : '';
+  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+  const dv = days.map((d) => { const l = A.filter((t) => t.tgl === d); return [d, keuSum(l, 'masuk'), keuSum(l, 'keluar')]; });
+  const mx = Math.max(1, ...dv.flatMap((x) => [x[1], x[2]]));
+  const recent = [...D.trx].sort((a, b) => (b.tgl + b.dibuat).localeCompare(a.tgl + a.dibuat)).slice(0, 8);
+  return `${pend}
+  <div class="kpi-grid">
+    <div class="kpi primary"><div class="lbl">Laba hari ini</div><div class="num">${keuRp(hm - hk)}</div><div class="sub">${keuTgl(t0)}</div></div>
+    <div class="kpi"><div class="lbl">Pemasukan hari ini</div><div class="num keu-in">${keuRp(hm)}</div></div>
+    <div class="kpi"><div class="lbl">Pengeluaran hari ini</div><div class="num keu-out">${keuRp(hk)}</div></div>
+    <div class="kpi"><div class="lbl">Total saldo kas</div><div class="num">${keuRp(total)}</div></div>
+  </div>
+  <div class="keu-acts"><button class="keu-big in" type="button" data-keu-add="masuk">+ Pemasukan</button><button class="keu-big out" type="button" data-keu-add="keluar">+ Pengeluaran</button></div>
+  <div class="keu-akun-grid">${D.akun.map((a) => `<div class="keu-akun"><div class="lbl">${esc(a.nama)}</div><b>${keuRp(a.saldo)}</b></div>`).join('')}<div class="keu-akun"><div class="lbl">Piutang kasbon karyawan</div><b>${keuRp(D.piutangKaryawan)}</b></div></div>
+  <div class="keu-cols">
+    <div class="card"><h3 class="card-title" style="margin-bottom:12px">Bulan ini</h3>
+      <div class="keu-3"><div><span class="lbl">Pemasukan</span><b class="keu-in">${keuRp(bm)}</b></div><div><span class="lbl">Pengeluaran</span><b class="keu-out">${keuRp(bk)}</b></div><div><span class="lbl">Laba</span><b>${keuRp(bm - bk)}</b></div></div>
+      <h3 class="card-title" style="margin:20px 0 10px">7 hari terakhir</h3>
+      <div class="keu-bars">${dv.map(([d, m, k]) => `<div class="keu-bar" title="${keuTgl(d)}: masuk ${keuRp(m)}, keluar ${keuRp(k)}"><div class="pair"><i class="a" style="height:${m / mx * 100}%"></i><i class="b" style="height:${k / mx * 100}%"></i></div><span>${+d.slice(8)}</span></div>`).join('')}</div>
+      <div class="keu-legend"><span><i style="background:var(--green)"></i>Pemasukan</span><span><i style="background:var(--red)"></i>Pengeluaran</span></div>
+    </div>
+    <div class="card"><div class="card-head"><h3 class="card-title">Transaksi terakhir</h3><button class="link" type="button" data-keutab-go="transaksi">Lihat semua</button></div>
+      ${recent.length ? recent.map(keuTxRow).join('') : '<div class="empty">Belum ada transaksi. Mulai dengan tombol Pemasukan atau Pengeluaran.</div>'}</div>
+  </div>`;
+};
+
+KEU_VIEW.transaksi = () => {
+  const D = KEU.data, F = KEU.f;
+  let L = D.trx.filter((t) => (!F.bulan || t.tgl.startsWith(F.bulan)) && (!F.jenis || t.jenis === F.jenis) && (!F.akun || t.akun === F.akun || t.akunTujuan === F.akun));
+  if (F.q) { const q = F.q.toLowerCase(); L = L.filter((t) => (t.kategori + ' ' + (t.ket || '') + ' ' + (t.metode || '')).toLowerCase().includes(q)); }
+  const A = L.filter((t) => !t.batal);
+  const masuk = A.filter((t) => t.jenis === 'masuk').reduce((s, t) => s + t.jumlah, 0), keluar = A.filter((t) => t.jenis === 'keluar').reduce((s, t) => s + t.jumlah, 0);
+  return `<div class="card"><div class="toolbar">
+      <div class="field"><label for="keuFBulan">Bulan</label><input type="month" id="keuFBulan" value="${esc(F.bulan)}"></div>
+      <div class="field"><label for="keuFJenis">Jenis</label><select id="keuFJenis"><option value="">Semua</option>${['masuk', 'keluar', 'transfer'].map((j) => `<option value="${j}"${F.jenis === j ? ' selected' : ''}>${j === 'masuk' ? 'Pemasukan' : j === 'keluar' ? 'Pengeluaran' : 'Transfer'}</option>`).join('')}</select></div>
+      <div class="field"><label for="keuFAkun">Akun</label><select id="keuFAkun"><option value="">Semua akun</option>${D.akun.map((a) => `<option value="${esc(a.id)}"${F.akun === a.id ? ' selected' : ''}>${esc(a.nama)}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1 1 200px"><label for="keuFQ">Cari</label><input id="keuFQ" placeholder="Kategori atau catatan" value="${esc(F.q)}"></div>
+    </div>
+    <div class="keu-3" style="margin-top:16px"><div><span class="lbl">Uang masuk</span><b class="keu-in">${keuRp(masuk)}</b></div><div><span class="lbl">Uang keluar</span><b class="keu-out">${keuRp(keluar)}</b></div><div><span class="lbl">Selisih</span><b>${keuRp(masuk - keluar)}</b></div></div></div>
+    <div class="card">${L.length ? keuGrouped(L) : '<div class="empty">Tidak ada transaksi untuk filter ini.</div>'}</div>`;
+};
+
+async function keuLoadLaporan() {
+  try { KEU.lapData = await keuApi(`/api/keuangan/laporan?from=${encodeURIComponent(KEU.lap.from)}&to=${encodeURIComponent(KEU.lap.to)}`); } catch (e) { KEU.lapData = { error: e.message }; }
+}
+KEU_VIEW.laporan = () => {
+  const R = KEU.lapData;
+  const head = `<div class="card"><div class="toolbar"><div class="field"><label for="keuLFrom">Dari</label><input type="date" id="keuLFrom" value="${esc(KEU.lap.from)}"></div><div class="field"><label for="keuLTo">Sampai</label><input type="date" id="keuLTo" value="${esc(KEU.lap.to)}"></div><div class="spacer"></div><button class="btn secondary" type="button" data-keu-act="csv"><svg class="ic"><use href="#i-download"/></svg>Download CSV</button></div></div>`;
+  if (!R) return head + '<div class="empty">Memuat…</div>';
+  if (R.error) return head + `<div class="card empty">${esc(R.error)}</div>`;
+  const rows = (list) => list.map((x) => `<tr><td>${esc(x.kategori)}</td><td class="num">${keuRp(x.total)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">Belum ada</td></tr>';
+  return head + `<div class="keu-cols">
+    <div class="card"><h3 class="card-title">Laba rugi</h3><table class="keu-lr"><tbody>
+      <tr class="grp"><td colspan="2">Pendapatan</td></tr>${rows(R.pendapatan)}<tr class="tot"><td>Total pendapatan</td><td class="num keu-in">${keuRp(R.totalPendapatan)}</td></tr>
+      <tr class="grp"><td colspan="2">Beban</td></tr>${rows(R.beban)}<tr class="tot"><td>Total beban</td><td class="num keu-out">${keuRp(R.totalBeban)}</td></tr>
+      <tr class="tot"><td>Laba bersih</td><td class="num">${keuRp(R.labaBersih)}</td></tr></tbody></table>
+      <p class="hint" style="margin-top:12px">Modal, prive, pencairan kasbon, dan transfer tidak dihitung di laba rugi. Beban gaji = gaji bersih + potongan kasbon.</p></div>
+    <div>
+      <div class="card"><h3 class="card-title" style="margin-bottom:10px">Rekap penjualan per metode bayar</h3><table class="keu-lr"><thead><tr><th>Metode</th><th class="num">Transaksi</th><th class="num">Total</th></tr></thead><tbody>
+        ${R.penjualan.perMetode.map((m) => `<tr><td>${esc(m.metode)}</td><td class="num">${m.transaksi}</td><td class="num">${keuRp(m.total)}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">Belum ada penjualan</td></tr>'}
+        <tr class="tot"><td>Total</td><td class="num">${R.penjualan.transaksi}</td><td class="num">${keuRp(R.penjualan.total)}</td></tr></tbody></table>
+        ${R.penjualan.transaksi ? `<p class="hint" style="margin-top:10px">Rata-rata per transaksi ${keuRp(R.penjualan.total / R.penjualan.transaksi)}</p>` : ''}</div>
+      <div class="card"><h3 class="card-title" style="margin-bottom:10px">Arus kas periode ini</h3><table class="keu-lr"><tbody>
+        <tr><td>Uang masuk</td><td class="num keu-in">${keuRp(R.kasMasuk)}</td></tr><tr><td>Uang keluar</td><td class="num keu-out">${keuRp(R.kasKeluar)}</td></tr><tr class="tot"><td>Selisih</td><td class="num">${keuRp(R.kasMasuk - R.kasKeluar)}</td></tr></tbody></table></div>
+    </div></div>`;
+};
+
+KEU_VIEW.akun = () => {
+  const D = KEU.data;
+  return `<div class="card"><div class="card-head"><h3 class="card-title">Akun kas</h3><button class="btn small" type="button" data-keu-act="akun"><svg class="ic"><use href="#i-plus"/></svg>Tambah akun</button></div>
+    <table class="keu-lr"><thead><tr><th>Akun</th><th class="num">Saldo awal</th><th class="num">Saldo sekarang</th><th></th></tr></thead><tbody>
+    ${D.akun.map((a) => `<tr><td class="strong">${esc(a.nama)}</td><td class="num">${keuRp(a.saldoAwal)}</td><td class="num strong">${keuRp(a.saldo)}</td><td class="num"><button class="btn secondary small" type="button" data-keu-act="akun" data-id="${esc(a.id)}">Ubah</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Belum ada akun.</td></tr>'}
+    </tbody></table><p class="hint" style="margin-top:12px">Saldo awal = uang yang ada di akun itu saat mulai memakai menu Keuangan (lihat dari buku catatan).</p></div>
+    <div class="card"><h3 class="card-title">Tanggal mulai pembukuan</h3><p class="hint" style="margin:6px 0 14px">Kasbon yang disetujui dan periode gaji yang dikunci mulai tanggal ini akan muncul di "Perlu dicatat". Data sebelum tanggal ini dianggap sudah termasuk di saldo awal.</p>
+    <div class="toolbar"><div class="field"><label for="keuMulai">Mulai</label><input type="date" id="keuMulai" value="${esc(D.mulai || '')}"></div><button class="btn secondary" type="button" data-keu-act="mulai">Simpan tanggal</button></div></div>`;
+};
+
+function keuRender() {
+  document.querySelectorAll('#keuTabs .tab').forEach((t) => t.classList.toggle('active', t.dataset.keutab === KEU.tab));
+  const body = document.getElementById('keuBody');
+  if (!KEU.data) { body.innerHTML = '<div class="empty">Memuat…</div>'; return; }
+  body.innerHTML = KEU_VIEW[KEU.tab]();
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('change', fn); };
+  on('keuFBulan', (e) => { KEU.f.bulan = e.target.value; keuRender(); });
+  on('keuFJenis', (e) => { KEU.f.jenis = e.target.value; keuRender(); });
+  on('keuFAkun', (e) => { KEU.f.akun = e.target.value; keuRender(); });
+  on('keuFQ', (e) => { KEU.f.q = e.target.value; keuRender(); });
+  const lapChange = async () => { KEU.lap.from = document.getElementById('keuLFrom').value; KEU.lap.to = document.getElementById('keuLTo').value; if (KEU.lap.from && KEU.lap.to) { await keuLoadLaporan(); keuRender(); } };
+  on('keuLFrom', lapChange); on('keuLTo', lapChange);
+}
+
+// ---- Modal ----
+let keuOnOk = null;
+function keuOpen(title, html, okLabel, onOk) {
+  document.getElementById('keuModalTitle').textContent = title;
+  document.getElementById('keuModalBody').innerHTML = html;
+  document.getElementById('keuModalMsg').textContent = '';
+  const ok = document.getElementById('keuModalOk');
+  ok.textContent = okLabel || 'Simpan'; ok.style.display = onOk ? '' : 'none'; ok.disabled = false;
+  keuOnOk = onOk;
+  document.getElementById('keuOverlay').style.display = 'flex';
+  const f = document.querySelector('#keuModalBody input, #keuModalBody select'); if (f) f.focus();
+}
+function keuClose() { document.getElementById('keuOverlay').style.display = 'none'; keuOnOk = null; }
+document.getElementById('keuModalOk').addEventListener('click', async () => {
+  if (!keuOnOk) return;
+  const ok = document.getElementById('keuModalOk'), msg = document.getElementById('keuModalMsg');
+  ok.disabled = true; msg.textContent = '';
+  try { await keuOnOk(); keuClose(); await loadKeuangan(); } catch (e) { msg.textContent = e.message; ok.disabled = false; }
+});
+document.getElementById('keuOverlay').addEventListener('click', (e) => { if (e.target.id === 'keuOverlay' || e.target.closest('[data-keu-close]')) keuClose(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('keuOverlay').style.display === 'flex') keuClose(); });
+
+const keuAkunOpts = (sel) => KEU.data.akun.map((a) => `<option value="${esc(a.id)}"${sel === a.id ? ' selected' : ''}>${esc(a.nama)} · ${keuRp(a.saldo)}</option>`).join('');
+const keuVal = (id) => document.getElementById(id).value;
+
+function keuFormTx(jenis) {
+  if (!KEU.data.akun.length) return alert('Buat akun kas dulu di tab Ringkasan.');
+  const K = KEU.data.kategori;
+  const kat = jenis === 'masuk' ? K.masuk : K.keluar;
+  const title = jenis === 'masuk' ? 'Catat pemasukan' : jenis === 'keluar' ? 'Catat pengeluaran' : 'Transfer antar akun';
+  keuOpen(title, `<div class="seg keu-seg3">${['masuk', 'keluar', 'transfer'].map((x) => `<div class="tab${x === jenis ? ' active' : ''}" data-keu-sw="${x}">${x === 'masuk' ? 'Pemasukan' : x === 'keluar' ? 'Pengeluaran' : 'Transfer'}</div>`).join('')}</div>
+    <div class="field"><label for="keuXJ">Jumlah (Rp)</label><input id="keuXJ" class="keu-amtin ${jenis === 'masuk' ? 'keu-in' : jenis === 'keluar' ? 'keu-out' : ''}" inputmode="numeric" placeholder="0" autocomplete="off"></div>
+    <div class="field"><label for="keuXT">Tanggal</label><input id="keuXT" type="date" value="${keuToday()}"></div>
+    ${jenis === 'transfer' ? `<div class="field"><label for="keuXA">Dari akun</label><select id="keuXA">${keuAkunOpts()}</select></div><div class="field"><label for="keuXB">Ke akun</label><select id="keuXB">${keuAkunOpts(KEU.data.akun[1] && KEU.data.akun[1].id)}</select></div>`
+      : `<div class="field"><label for="keuXK">Kategori</label><select id="keuXK">${kat.map((k) => `<option>${esc(k)}</option>`).join('')}</select></div>
+      ${jenis === 'masuk' ? `<div class="field"><label for="keuXM">Metode bayar</label><select id="keuXM">${K.metode.map((m) => `<option>${esc(m)}</option>`).join('')}</select></div>` : ''}
+      <div class="field"><label for="keuXA">${jenis === 'masuk' ? 'Masuk ke akun' : 'Dibayar dari akun'}</label><select id="keuXA">${keuAkunOpts()}</select></div>`}
+    <div class="field"><label for="keuXC">Catatan (opsional)</label><input id="keuXC" placeholder="${jenis === 'keluar' ? 'Contoh: tepung 25 kg' : 'Contoh: penjualan pagi'}"></div>`, 'Simpan', async () => {
+    const body = { jenis, jumlah: keuNum(keuVal('keuXJ')), tgl: keuVal('keuXT'), akun: keuVal('keuXA'), ket: keuVal('keuXC') };
+    if (!body.jumlah) throw new Error('Isi jumlahnya dulu.');
+    if (jenis === 'transfer') body.akunTujuan = keuVal('keuXB'); else body.kategori = keuVal('keuXK');
+    if (jenis === 'masuk') body.metode = keuVal('keuXM');
+    await keuApi('/api/keuangan/trx', { method: 'POST', body });
+  });
+  keuFmtInput(document.getElementById('keuXJ'));
+  document.querySelectorAll('[data-keu-sw]').forEach((t) => t.addEventListener('click', () => keuFormTx(t.dataset.keuSw)));
+  if (jenis === 'masuk') {
+    // Akun tujuan ikut metode bayar (Tunai -> akun "Kas/Tunai", QRIS -> akun "QRIS", dst).
+    const sync = () => {
+      const m = keuVal('keuXM');
+      const re = m === 'Tunai' ? /tunai|kas/i : m === 'QRIS' ? /qris/i : m === 'Transfer' ? /bank|bca|bri|bni|mandiri/i : /wallet|dana|ovo|gopay|qris/i;
+      const hit = KEU.data.akun.find((a) => re.test(a.nama)); if (hit) document.getElementById('keuXA').value = hit.id;
+    };
+    document.getElementById('keuXM').addEventListener('change', sync); sync();
+  }
+}
+
+function keuFormRef(tipe, id) {
+  const P = KEU.data.perluDicatat;
+  const item = (tipe === 'gaji' ? P.gaji : P.kasbon).find((x) => x.id === id);
+  if (!item) return;
+  const info = tipe === 'gaji'
+    ? `<div class="detail-row"><span>Periode</span><span>${keuTgl(item.from)} – ${keuTgl(item.to)}</span></div><div class="detail-row"><span>Karyawan</span><span>${item.karyawan} orang</span></div><div class="detail-row"><span>Uang keluar (gaji bersih)</span><span class="keu-out">${keuRp(item.bersih)}</span></div><div class="detail-row"><span>Beban gaji di laba rugi</span><span>${keuRp(item.beban)}</span></div>`
+    : `<div class="detail-row"><span>Karyawan</span><span>${esc(item.employee)}</span></div><div class="detail-row"><span>Tanggal kasbon</span><span>${keuTgl(item.tanggal)}</span></div><div class="detail-row"><span>Uang keluar</span><span class="keu-out">${keuRp(item.jumlah)}</span></div>`;
+  keuOpen(tipe === 'gaji' ? 'Catat pembayaran gaji' : 'Catat pencairan kasbon', `${info}
+    <div class="field" style="margin-top:14px"><label for="keuRA">Dibayar dari akun</label><select id="keuRA">${keuAkunOpts()}</select></div>
+    <div class="field"><label for="keuRT">Tanggal bayar</label><input id="keuRT" type="date" value="${tipe === 'kasbon' ? esc(item.tanggal) : keuToday()}"></div>
+    <p class="hint">${tipe === 'gaji' ? 'Angka diambil dari slip gaji periode yang sudah dikunci. Potongan kasbon tidak keluar dari kas lagi karena sudah dicatat saat kasbon dicairkan.' : 'Kasbon dicatat sebagai piutang karyawan, bukan beban, jadi tidak mengurangi laba.'}</p>`, 'Catat', async () => {
+    await keuApi('/api/keuangan/trx', { method: 'POST', body: { ref: { tipe, id }, akun: keuVal('keuRA'), tgl: keuVal('keuRT') } });
+  });
+}
+
+function keuDetail(id) {
+  const t = KEU.data.trx.find((x) => x.id === id); if (!t) return;
+  const row = (l, v) => `<div class="detail-row"><span>${l}</span><span>${v}</span></div>`;
+  const bisaBatal = !t.batal;
+  keuOpen(t.kategori, `<div class="keu-amtin ${t.jenis === 'masuk' ? 'keu-in' : t.jenis === 'keluar' ? 'keu-out' : ''}" style="margin-bottom:8px">${keuRp(t.jumlah)}</div>
+    ${row('Tanggal', keuTgl(t.tgl))}${row('Akun', esc(keuAkunNama(t.akun)) + (t.akunTujuan ? ' → ' + esc(keuAkunNama(t.akunTujuan)) : ''))}
+    ${t.metode ? row('Metode bayar', esc(t.metode)) : ''}${t.ket ? row('Catatan', esc(t.ket)) : ''}${typeof t.beban === 'number' ? row('Beban di laba rugi', keuRp(t.beban)) : ''}
+    ${t.batal ? row('Status', '<span class="badge ditolak">Dibatalkan</span> ' + esc(t.alasanBatal || '')) : ''}
+    ${bisaBatal ? `<div class="field" style="margin-top:14px"><label for="keuBAl">Batalkan transaksi ini? Tulis alasannya</label><input id="keuBAl" placeholder="Contoh: salah input jumlah"></div><p class="hint">Transaksi tidak dihapus, hanya ditandai batal supaya jejaknya tetap ada.${t.ref ? ' Setelah dibatalkan, item ini muncul lagi di "Perlu dicatat".' : ''}</p>` : ''}`,
+  bisaBatal ? 'Batalkan transaksi' : null, bisaBatal ? async () => {
+    const alasan = keuVal('keuBAl').trim(); if (!alasan) throw new Error('Tulis alasan pembatalan.');
+    await keuApi(`/api/keuangan/trx/${encodeURIComponent(id)}/batal`, { method: 'POST', body: { alasan } });
+  } : null);
+}
+
+function keuFormAkun(id) {
+  const a = KEU.data.akun.find((x) => x.id === id) || {};
+  keuOpen(id ? 'Ubah akun' : 'Tambah akun', `<div class="field"><label for="keuAN">Nama akun</label><input id="keuAN" value="${esc(a.nama || '')}" placeholder="Contoh: Bank BCA"></div>
+    <div class="field"><label for="keuAS">Saldo awal (Rp)</label><input id="keuAS" inputmode="numeric" value="${a.saldoAwal ? a.saldoAwal.toLocaleString('id-ID') : ''}" placeholder="0"></div>`, 'Simpan', async () => {
+    await keuApi('/api/keuangan/akun', { method: 'POST', body: { id: id || undefined, nama: keuVal('keuAN'), saldoAwal: keuNum(keuVal('keuAS')) } });
+  });
+  keuFmtInput(document.getElementById('keuAS'));
+}
+
+function keuCsv() {
+  const rows = [['Tanggal', 'Jenis', 'Kategori', 'Akun', 'Akun tujuan', 'Metode', 'Jumlah', 'Beban', 'Catatan', 'Status']].concat(
+    KEU.data.trx.filter((t) => t.tgl >= KEU.lap.from && t.tgl <= KEU.lap.to).sort((x, y) => x.tgl.localeCompare(y.tgl))
+      .map((t) => [t.tgl, t.jenis, t.kategori, keuAkunNama(t.akun), t.akunTujuan ? keuAkunNama(t.akunTujuan) : '', t.metode || '', t.jumlah, typeof t.beban === 'number' ? t.beban : '', t.ket || '', t.batal ? 'Batal: ' + (t.alasanBatal || '') : '']));
+  const csv = '﻿' + rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = `transaksi-keuangan-${KEU.lap.from}-sd-${KEU.lap.to}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+document.getElementById('page-keuangan').addEventListener('click', async (e) => {
+  const tab = e.target.closest('[data-keutab]') || e.target.closest('[data-keutab-go]');
+  if (tab) { KEU.tab = tab.dataset.keutab || tab.dataset.keutabGo; if (KEU.tab === 'laporan') { KEU.lapData = null; keuRender(); await keuLoadLaporan(); } keuRender(); return; }
+  const add = e.target.closest('[data-keu-add]'); if (add) return keuFormTx(add.dataset.keuAdd);
+  const tx = e.target.closest('[data-keu-tx]'); if (tx) return keuDetail(tx.dataset.keuTx);
+  const ref = e.target.closest('[data-keu-ref]'); if (ref) return keuFormRef(ref.dataset.keuRef, ref.dataset.id);
+  const act = e.target.closest('[data-keu-act]'); if (!act) return;
+  const a = act.dataset.keuAct;
+  if (a === 'akun') return keuFormAkun(act.dataset.id);
+  if (a === 'csv') return keuCsv();
+  if (a === 'seed') {
+    act.disabled = true;
+    try { for (const nama of ['Kas Tunai', 'Bank', 'QRIS']) await keuApi('/api/keuangan/akun', { method: 'POST', body: { nama, saldoAwal: 0 } }); KEU.tab = 'akun'; await loadKeuangan(); }
+    catch (err) { alert(err.message); act.disabled = false; }
+  }
+  if (a === 'mulai') {
+    try { await keuApi('/api/keuangan/mulai', { method: 'POST', body: { mulai: keuVal('keuMulai') } }); await loadKeuangan(); alert('Tanggal mulai pembukuan disimpan.'); } catch (err) { alert(err.message); }
+  }
+});
+function keuBadgeRefresh() { if (!token) return; keuApi('/api/keuangan').then((d) => { KEU.data = d; keuBadge(); }).catch(() => {}); }
+keuBadgeRefresh();
 </script>
 </body>
 </html>

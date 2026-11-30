@@ -27,6 +27,7 @@ const JADWAL_FILE = path.join(DATA_DIR, 'jadwal.json'); // jadwal kerja bulanan 
 ensureFile(JADWAL_FILE, {});
 const PAYROLL_LOCKS_FILE = path.join(DATA_DIR, 'payroll_locks.json'); // periode gaji yang sudah dikunci + hasil hitungannya
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const KEUANGAN_FILE = path.join(DATA_DIR, 'keuangan.json'); // modul Keuangan: akun kas + transaksi
 const FAILED_ATTEMPTS_FILE = path.join(DATA_DIR, 'failed_attempts.json'); // percobaan absen yang gagal (ditolak server atau GPS/kamera di HP) // sesi login admin (hash token + masa berlaku)
 
 const PORT = process.env.PORT || 3000;
@@ -47,6 +48,7 @@ ensureFile(ADMIN_NOTIFICATIONS_FILE, []);
 ensureFile(FAILED_ATTEMPTS_FILE, []);
 ensureFile(PAYROLL_LOCKS_FILE, []);
 ensureFile(SESSIONS_FILE, []);
+ensureFile(KEUANGAN_FILE, { mulai: null, akun: [], trx: [] });
 ensureFile(CONFIG_FILE, {
   // Beberapa lokasi kantor/cabang, masing-masing punya daftar shift sendiri.
   // Karyawan memilih sendiri shift yang mereka jalani saat absen masuk.
@@ -872,6 +874,7 @@ function hashPassword(pw) {
 }
 
 const { buildXlsx, XLSX_STYLE } = require('./lib/xlsx-write');
+const keu = require('./lib/keuangan');
 
 // Kunci laporan: diturunkan dari password admin, supaya tidak perlu disimpan
 // terpisah. Otomatis berubah kalau password admin diganti.
@@ -2901,6 +2904,74 @@ function reasonLabelAbsen(reason) {
       writeJSON(KASBON_PAYMENTS_FILE, payments);
       if (jumlah >= sisa) { k.status = 'lunas'; writeJSON(KASBON_FILE, kasbonList); }
       return sendJSON(res, 200, { ok: true });
+    }
+
+    // ---- Keuangan: kas & akun, transaksi, laporan (lib/keuangan.js) ----
+    if (pathName.startsWith('/api/keuangan')) {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const data = readJSON(KEUANGAN_FILE);
+      const sumber = () => ({ kasbonList: readJSON(KASBON_FILE), locks: readJSON(PAYROLL_LOCKS_FILE) });
+      const bacaBody = async () => JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}');
+
+      if (pathName === '/api/keuangan' && req.method === 'GET') {
+        const { kasbonList, locks } = sumber();
+        return sendJSON(res, 200, {
+          mulai: data.mulai,
+          akun: data.akun.map((a) => Object.assign({}, a, { saldo: keu.saldoAkun(data, a.id) })),
+          trx: data.trx,
+          perluDicatat: keu.itemPerluDicatat(data, kasbonList, locks),
+          piutangKaryawan: keu.piutangKaryawan(kasbonList, readJSON(KASBON_PAYMENTS_FILE)),
+          kategori: { masuk: keu.KATEGORI_MASUK, keluar: keu.KATEGORI_KELUAR, metode: keu.METODE_BAYAR },
+        });
+      }
+      if (pathName === '/api/keuangan/laporan' && req.method === 'GET') {
+        const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+        if (!keu.isDate(from) || !keu.isDate(to) || from > to) return sendJSON(res, 400, { error: 'Periode tidak valid.' });
+        return sendJSON(res, 200, keu.laporan(data, from, to));
+      }
+      // Simpan akun kas (baru atau ubah). Akun pertama sekaligus menetapkan tanggal mulai pembukuan.
+      if (pathName === '/api/keuangan/akun' && req.method === 'POST') {
+        const body = await bacaBody();
+        const nama = String(body.nama || '').trim().slice(0, 60);
+        if (!nama) return sendJSON(res, 400, { error: 'Nama akun wajib diisi.' });
+        const saldoAwal = Math.round(Number(body.saldoAwal) || 0);
+        let a = body.id ? data.akun.find((x) => x.id === body.id) : null;
+        if (body.id && !a) return sendJSON(res, 404, { error: 'Akun tidak ditemukan.' });
+        if (a) Object.assign(a, { nama, saldoAwal });
+        else { a = { id: keu.newId(), nama, saldoAwal }; data.akun.push(a); }
+        if (!data.mulai) data.mulai = dateKeyJakarta(new Date().toISOString());
+        writeJSON(KEUANGAN_FILE, data);
+        return sendJSON(res, 200, { ok: true, akun: a });
+      }
+      if (pathName === '/api/keuangan/mulai' && req.method === 'POST') {
+        const body = await bacaBody();
+        if (!keu.isDate(body.mulai)) return sendJSON(res, 400, { error: 'Tanggal tidak valid.' });
+        data.mulai = body.mulai;
+        writeJSON(KEUANGAN_FILE, data);
+        return sendJSON(res, 200, { ok: true });
+      }
+      if (pathName === '/api/keuangan/trx' && req.method === 'POST') {
+        const body = await bacaBody();
+        let t;
+        try { t = keu.buatTransaksi(data, body, sumber()); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        data.trx.push(t);
+        writeJSON(KEUANGAN_FILE, data);
+        return sendJSON(res, 200, { ok: true, trx: t });
+      }
+      // Transaksi tidak dihapus, hanya ditandai batal (dengan alasan) supaya jejaknya tetap ada.
+      const mBatal = pathName.match(/^\/api\/keuangan\/trx\/([\w-]+)\/batal$/);
+      if (mBatal && req.method === 'POST') {
+        const body = await bacaBody();
+        const alasan = String(body.alasan || '').trim().slice(0, 200);
+        if (!alasan) return sendJSON(res, 400, { error: 'Alasan pembatalan wajib diisi.' });
+        const t = data.trx.find((x) => x.id === mBatal[1]);
+        if (!t) return sendJSON(res, 404, { error: 'Transaksi tidak ditemukan.' });
+        if (t.batal) return sendJSON(res, 400, { error: 'Transaksi sudah dibatalkan.' });
+        Object.assign(t, { batal: true, alasanBatal: alasan, dibatalkan: new Date().toISOString() });
+        writeJSON(KEUANGAN_FILE, data);
+        return sendJSON(res, 200, { ok: true });
+      }
+      return sendJSON(res, 404, { error: 'Not found' });
     }
 
     // ---- Dashboard: ringkasan live hari ini ----
