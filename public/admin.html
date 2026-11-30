@@ -1248,7 +1248,7 @@ document.addEventListener('click', (e) => { if (!e.target.closest('.admin-menu-w
 function showApp() {
   document.getElementById('loginCard').style.display = 'none';
   document.getElementById('appArea').style.display = 'block';
-  const today = new Date().toISOString().slice(0,10);
+  const today = hariIniJakarta();
   document.getElementById('dateInput').value = today;
   document.getElementById('rekapFromInput').value = today.slice(0,8) + '01';
   document.getElementById('rekapToInput').value = today;
@@ -1633,7 +1633,7 @@ document.getElementById('rekapImportSimpanBtn').addEventListener('click', async 
 (function () {
   const fromEl = document.getElementById('exportFrom');
   const toEl = document.getElementById('exportTo');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hariIniJakarta();
   fromEl.value = today.slice(0, 8) + '01';
   toEl.value = today;
 
@@ -2100,7 +2100,7 @@ function showSlipDetail(p, from, to) {
   document.getElementById('slipModalTitle').textContent = 'Slip Gaji · ' + p.employee;
   document.getElementById('slipModalOverlay').style.display = 'flex';
   const emp = currentEmployees.find((e) => e.name === p.employee) || {};
-  const todayStr = formatTanggalSlash(new Date().toISOString().slice(0, 10));
+  const todayStr = formatTanggalSlash(hariIniJakarta());
   card.innerHTML = `
     <table class="slip-payslip">
       <tr>
@@ -2501,7 +2501,7 @@ document.getElementById('kasbonSelectAll').addEventListener('change', (e) => {
 });
 (function () {
   const bulanEl = document.getElementById('kasbonExportBulan');
-  bulanEl.value = new Date().toISOString().slice(0, 7);
+  bulanEl.value = jadwalBulanIni();
 })();
 function renderOwnerPwState(isSet) {
   document.getElementById('ownerPwCurrentField').style.display = isSet ? '' : 'none';
@@ -2624,7 +2624,7 @@ function openKasbonModal(preselectPhone) {
     .map((e) => `<option value="${esc(e.phone)}">${esc(e.name)}</option>`).join('');
   if (typeof preselectPhone === 'string' && preselectPhone) sel.value = preselectPhone;
   document.getElementById('kasbonFJenis').value = 'cicil';
-  document.getElementById('kasbonFTanggal').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('kasbonFTanggal').value = hariIniJakarta();
   document.getElementById('kasbonFJumlah').value = '';
   document.getElementById('kasbonFCicilan').value = '';
   document.getElementById('kasbonFSudahDibayar').value = '';
@@ -2934,7 +2934,7 @@ function renderEmpList(resetPage = true) {
     filtered.push(i);
   });
   document.getElementById('empListEmpty').textContent = filtered.length === 0 ? 'Belum ada karyawan.' : '';
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = hariIniJakarta();
   filtered.forEach((i) => {
     const emp = currentEmployees[i];
     const tr = document.createElement('tr');
