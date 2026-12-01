@@ -934,28 +934,51 @@ photoInput.addEventListener('change', async () => {
       currentLng = coords.longitude;
     }
     showStatus(actionStatus, 'Mengirim data absen...', 'warn');
-    const reader = new FileReader();
-    reader.onerror = () => { laporAbsenGagal('kamera', 'Foto tidak bisa dibaca'); showStatus(actionStatus, 'Foto tidak bisa dibaca, coba ambil ulang.', 'err'); };
-    reader.onload = async () => {
-      try {
-        const res = await fetch('/api/checkin', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: currentPhone, type: currentType, lat: currentLat, lng: currentLng, shift: currentShift, photoBase64: reader.result, deviceTime: new Date().toISOString() }),
-        });
-        const data = await res.json();
-        if (!res.ok) return showStatus(actionStatus, data.error || 'Gagal mengirim absen', 'err');
-        showStatus(actionStatus, data.message, data.withinRadius ? 'ok' : 'warn');
-        historyMonthInput.value = jakartaMonthKey();
-        loadHistory();
-      } catch (e) {
-        showStatus(actionStatus, 'Gagal mengirim: ' + e.message, 'err');
-      }
-    };
-    reader.readAsDataURL(file);
+    let photoDataUrl;
+    try {
+      photoDataUrl = await kecilkanFoto(file);
+    } catch (e) {
+      laporAbsenGagal('kamera', 'Foto tidak bisa dibaca');
+      showStatus(actionStatus, 'Foto tidak bisa dibaca, coba ambil ulang.', 'err');
+      return;
+    }
+    try {
+      const res = await fetch('/api/checkin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: currentPhone, type: currentType, lat: currentLat, lng: currentLng, shift: currentShift, photoBase64: photoDataUrl, deviceTime: new Date().toISOString() }),
+      });
+      const data = await res.json();
+      if (!res.ok) return showStatus(actionStatus, data.error || 'Gagal mengirim absen', 'err');
+      showStatus(actionStatus, data.message, data.withinRadius ? 'ok' : 'warn');
+      historyMonthInput.value = jakartaMonthKey();
+      loadHistory();
+    } catch (e) {
+      showStatus(actionStatus, 'Gagal mengirim: ' + e.message, 'err');
+    }
   } catch (e) {
     showStatus(actionStatus, e.message, 'err');
   }
 });
+
+// Perkecil foto sebelum dikirim (maks 1280 px, JPEG) supaya tidak melebihi batas ukuran body server.
+function kecilkanFoto(file, maxSisi = 1280, kualitas = 0.8) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const skala = Math.min(1, maxSisi / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * skala);
+        canvas.height = Math.round(img.naturalHeight * skala);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', kualitas));
+      } catch (e) { reject(e); } finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('gambar tidak valid')); };
+    img.src = url;
+  });
+}
 
 // ---- Izin / Cuti ----
 const leaveTypeLabel = { sakit: 'Sakit', cuti: 'Cuti', izin: 'Izin Lainnya' };
