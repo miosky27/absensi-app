@@ -606,6 +606,37 @@ function getPayrollForPeriod(records, config, from, to) {
   return computePayrollSummary(records, config, from, to);
 }
 
+// Sakit per kejadian: 2 hari pertama berturut-turut gratis, kecuali ada surat dokter (tidak dipotong).
+// Hari sisanya yang jatuh di periode dan tidak ada absen masuk dihitung untuk potongan 1x upah harian.
+function hitungSakitDiPotong(employee, from, to, leaves, presentDates) {
+  const list = leaves
+    .filter((l) => l.employee === employee && l.type === 'sakit' && l.status === 'approved')
+    .map((l) => ({ s: l.startDate, e: l.endDate, dokter: !!l.suratDokter }))
+    .sort((a, b) => a.s.localeCompare(b.s));
+  const episodes = [];
+  for (const x of list) {
+    const cur = episodes[episodes.length - 1];
+    if (cur && x.s <= shiftDateKey(cur.e, 1)) {
+      if (x.e > cur.e) cur.e = x.e;
+      cur.dokter = cur.dokter || x.dokter;
+    } else {
+      episodes.push({ ...x });
+    }
+  }
+  const charged = [];
+  for (const ep of episodes) {
+    if (ep.dokter) continue;
+    let dk = ep.s;
+    let i = 0;
+    while (dk <= ep.e) {
+      if (i >= 2 && dk >= from && dk <= to && !(presentDates && presentDates.has(dk))) charged.push(dk);
+      dk = shiftDateKey(dk, 1);
+      i++;
+    }
+  }
+  return charged;
+}
+
 function computePayrollSummary(records, config, from, to) {
   const totalHariPeriode = countDaysInclusive(from, to);
   const toleransi = config.toleransiTerlambatMenit || 0;
@@ -729,6 +760,8 @@ function computePayrollSummary(records, config, from, to) {
     const chargedPostJoinDates = postJoinOverQuota > 0 ? postJoinAbsentDates.slice(postJoinAbsentDates.length - postJoinOverQuota) : [];
     const chargedAbsentDates = [...preJoinAbsentDates, ...chargedPostJoinDates];
     const offBerlebih = chargedAbsentDates.length;
+    const sakitDiPotong = hitungSakitDiPotong(e.employee, from, to, leaves, e.presentDates);
+    const potonganSakit = Math.round(sakitDiPotong.length * gajiHarian);
     const hariCuti = cutiDisetujui[e.employee] || 0;
     const potonganKasbon = kasbonPotongan[e.employee] || 0;
 
@@ -759,7 +792,7 @@ function computePayrollSummary(records, config, from, to) {
     }, 0));
     const potonganTerlambat = Math.round(terlambatJamPotongan * upahJam);
     const potonganPulangCepat = Math.round(pulangCepatJam * upahJam);
-    const totalPotongan = potonganOff + potonganTerlambat + potonganPulangCepat + potonganKasbon;
+    const totalPotongan = potonganOff + potonganSakit + potonganTerlambat + potonganPulangCepat + potonganKasbon;
 
     const gajiBersih = totalPendapatan + kerajinan + uangTransport - totalPotongan;
 
@@ -773,7 +806,7 @@ function computePayrollSummary(records, config, from, to) {
       lemburTambahanJam, lemburTambahanRp,
       uangMakan, uangTransport, lemburAwalRp, lemburAkhirRp, totalPendapatan,
       kerajinanEligible, kerajinan,
-      potonganOff, potonganTerlambat, potonganPulangCepat, potonganKasbon, totalPotongan,
+      potonganOff, potonganSakit, sakitDiPotongHari: sakitDiPotong.length, potonganTerlambat, potonganPulangCepat, potonganKasbon, totalPotongan,
       gajiBersih,
     };
   });
@@ -1990,7 +2023,7 @@ function reasonLabelAbsen(reason) {
           [bold('Uang Makan'), ':', formatRupiahServer(p.uangMakan), '', bold('Kasbon'), ':', formatRupiahServer(p.potonganKasbon || 0)],
           [bold(`Lembur Awal (${formatJamKoma(p.lemburAwalJam)} j)`), ':', formatRupiahServer(p.lemburAwalRp)],
           [bold(`Lembur Akhir (${formatJamKoma(p.lemburAkhirJam)} j)`), ':', formatRupiahServer(p.lemburAkhirRp)],
-          [bold(`Lembur Tambahan (${formatJamKoma(p.lemburTambahanJam)} j)`), ':', formatRupiahServer(p.lemburTambahanRp)],
+          [bold(`Lembur Tambahan (${formatJamKoma(p.lemburTambahanJam)} j)`), ':', formatRupiahServer(p.lemburTambahanRp), '', '', bold(`Sakit (${p.sakitDiPotongHari || 0} hari)`), ':', formatRupiahServer(p.potonganSakit || 0)],
           [],
           [total('TOTAL PENDAPATAN'), total(':'), total(formatRupiahServer(p.totalPendapatan)), '', total('TOTAL POTONGAN'), total(':'), total(formatRupiahServer(p.totalPotongan))],
           [],
@@ -2533,6 +2566,7 @@ function reasonLabelAbsen(reason) {
         id: Date.now() + '_' + Math.random().toString(36).slice(2, 8),
         phone: emp.phone, employee: emp.name, type: body.type, startDate: body.startDate, endDate: body.endDate,
         reason: String(body.reason || ''), status,
+        suratDokter: body.type === 'sakit' && !!body.suratDokter,
         createdAt: now, reviewedAt: status === 'pending' ? null : now, createdBy: 'admin',
       };
       applyJamPengajuanAdmin(entry, body, config);
@@ -2556,6 +2590,7 @@ function reasonLabelAbsen(reason) {
       Object.assign(l, {
         phone: emp.phone, employee: emp.name, type: body.type, startDate: body.startDate, endDate: body.endDate,
         reason: String(body.reason || ''), status,
+        suratDokter: body.type === 'sakit' && !!body.suratDokter,
       });
       delete l.pengajuanTerlambat; delete l.terlambatSakitMenit; delete l.jamPengajuan;
       applyJamPengajuanAdmin(l, body, config);
