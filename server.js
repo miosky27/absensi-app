@@ -620,6 +620,8 @@ function computePayrollSummary(records, config, from, to) {
   const makeEmpty = (employee) => ({
     employee, hariHadir: 0, lemburAwalMenit: 0, terlambatMenit: 0, terlambatMenitPotongan: 0, terlambatKali: 0,
     lemburAkhirMenit: 0, pulangCepatMenit: 0, lemburTambahanMenit: 0, presentDates: new Set(), lupaAbsenHari: 0,
+    // Jam hasil pembulatan PER HARI (aturan 0-14 menit dibuang, 15-44 jadi 0,5, 45+ naik 1 jam).
+    jamAwal: 0, jamAkhir: 0, jamPulangCepat: 0, jamTerlambat: 0, jamTerlambatPotongan: 0, jamTambahan: 0,
   });
   const todayKeyLupa = dateKeyJakarta(new Date().toISOString());
 
@@ -638,14 +640,18 @@ function computePayrollSummary(records, config, from, to) {
     e.lemburAwalMenit += d.lemburAwalMenit;
     e.lemburAkhirMenit += d.lemburAkhirMenit;
     e.pulangCepatMenit += d.pulangCepatMenit;
+    e.jamAwal += roundJamBertingkat(d.lemburAwalMenit);
+    e.jamAkhir += roundJamBertingkat(d.lemburAkhirMenit);
+    e.jamPulangCepat += roundJamBertingkat(d.pulangCepatMenit);
     if (d.terlambatMenit > 0) {
       e.terlambatMenit += d.terlambatMenit;
       e.terlambatKali += 1;
+      e.jamTerlambat += roundJamBertingkat(d.terlambatMenit);
       // Task #36: potongan keterlambatan tidak berlaku kalau H-1 karyawan kerja >= 12 jam.
       const prevKey = employee + '|' + shiftDateKey(dateKey, -1);
       const prevWorkedMenit = workedMinutesMap[prevKey] || 0;
       const excusedByOvertimeH1 = prevWorkedMenit >= 12 * 60;
-      if (!excusedByOvertimeH1) e.terlambatMenitPotongan += d.terlambatMenit;
+      if (!excusedByOvertimeH1) { e.terlambatMenitPotongan += d.terlambatMenit; e.jamTerlambatPotongan += roundJamBertingkat(d.terlambatMenit); }
     }
   }
   // Jam lembur tambahan (tombol Lembur Masuk/Pulang) bisa ada pada tanggal tanpa absen
@@ -654,6 +660,7 @@ function computePayrollSummary(records, config, from, to) {
     const [employee] = key.split('|');
     if (!byEmployee[employee]) byEmployee[employee] = makeEmpty(employee);
     byEmployee[employee].lemburTambahanMenit += lemburTambahan[key];
+    byEmployee[employee].jamTambahan += roundJamBertingkat(lemburTambahan[key]);
   }
   // Pengajuan sakit yang terlambat: menit dari jam masuk sampai pengajuan dihitung sebagai terlambat.
   for (const l of leavesGaji) {
@@ -662,7 +669,7 @@ function computePayrollSummary(records, config, from, to) {
     if (!byEmployee[l.employee]) byEmployee[l.employee] = makeEmpty(l.employee);
     const e = byEmployee[l.employee];
     const m = Number(l.terlambatSakitMenit) || 0;
-    if (m > 0) { e.terlambatMenit += m; e.terlambatKali += 1; e.terlambatMenitPotongan += m; }
+    if (m > 0) { e.terlambatMenit += m; e.terlambatKali += 1; e.terlambatMenitPotongan += m; e.jamTerlambat += roundJamBertingkat(m); e.jamTerlambatPotongan += roundJamBertingkat(m); }
   }
   // Pastikan semua karyawan terdaftar muncul walau tidak ada record sama sekali di periode ini.
   for (const emp of config.employees) {
@@ -715,12 +722,12 @@ function computePayrollSummary(records, config, from, to) {
     const dapatUangMakan = emp.dapatUangMakan !== false;
     const uangMakan = dapatUangMakan ? e.hariHadir * (config.uangMakanPerHari || 0) : 0;
     const uangTransport = e.hariHadir * (config.uangTransportPerHari || 0);
-    const lemburAwalJam = roundJamBertingkat(e.lemburAwalMenit);
-    const lemburAkhirJam = roundJamBertingkat(e.lemburAkhirMenit);
-    const pulangCepatJam = roundJamBertingkat(e.pulangCepatMenit);
-    const terlambatJam = roundJamBertingkat(e.terlambatMenit);
-    const terlambatJamPotongan = roundJamBertingkat(e.terlambatMenitPotongan);
-    const lemburTambahanJam = roundJamBertingkat(e.lemburTambahanMenit);
+    const lemburAwalJam = e.jamAwal;
+    const lemburAkhirJam = e.jamAkhir;
+    const pulangCepatJam = e.jamPulangCepat;
+    const terlambatJam = e.jamTerlambat;
+    const terlambatJamPotongan = e.jamTerlambatPotongan;
+    const lemburTambahanJam = e.jamTambahan;
 
     const lemburAwalRp = Math.round(lemburAwalJam * upahJam);
     const lemburAkhirRp = Math.round(lemburAkhirJam * upahJam);
