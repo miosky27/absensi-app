@@ -2704,8 +2704,14 @@ async function kasbonBayar(k) {
     jumlah = Number(input) || 0;
     if (jumlah <= 0) return;
   } else if (!confirm(`Catat pelunasan ${formatRupiah(k.sisa)} untuk ${k.employee}?`)) return;
+  const now = new Date(Date.now() + 7 * 3600 * 1000);
+  const bulanLalu = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const defaultBulan = `${bulanLalu.getUTCFullYear()}-${String(bulanLalu.getUTCMonth() + 1).padStart(2, '0')}`;
+  const bulanInput = prompt('Untuk bulan kasbon berapa? (format YYYY-MM)', defaultBulan);
+  if (bulanInput === null) return;
+  if (!/^\d{4}-\d{2}$/.test(bulanInput.trim())) { alert('Format bulan harus YYYY-MM, misalnya 2026-11.'); return; }
   await fetch(`/api/kasbon/${k.id}/bayar`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ jumlah }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ jumlah, bulanKasbon: bulanInput.trim() }),
   });
   closeDetailModal(); loadKasbon();
 }

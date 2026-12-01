@@ -552,10 +552,12 @@ function bulanKasbonUntukPeriode(to) {
   const mm = String(m).padStart(2, '0');
   return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(last).padStart(2, '0')}` };
 }
-function sumKasbonPaymentsByEmployee(payments, from, to) {
+function sumKasbonPaymentsByEmployee(payments, bulan) {
+  // bulan = 'YYYY-MM'. Pembayaran memakai bulanKasbon kalau diisi, kalau tidak pakai bulan tanggal bayar.
   const result = {};
   for (const p of payments) {
-    if (p.tanggal < from || p.tanggal > to) continue;
+    const bulanPay = p.bulanKasbon || String(p.tanggal || '').slice(0, 7);
+    if (bulanPay !== bulan) continue;
     result[p.employee] = (result[p.employee] || 0) + p.jumlah;
   }
   return result;
@@ -621,8 +623,8 @@ function computePayrollSummary(records, config, from, to) {
   const cutiSajaDisetujui = countApprovedLeaveDaysByEmployee(leavesHitung.filter((l) => l.type !== 'sakit' && l.type !== 'izin'), from, to);
   // Kasbon pakai bulan kalender, bukan periode gaji: gaji 26 Okt - 25 Nov (dibayar Desember)
   // memotong pembayaran kasbon tanggal 1 - 30 November.
-  const kasbonBulan = bulanKasbonUntukPeriode(to);
-  const kasbonPotongan = sumKasbonPaymentsByEmployee(readJSON(KASBON_PAYMENTS_FILE), kasbonBulan.from, kasbonBulan.to);
+  const kasbonBulan = bulanKasbonUntukPeriode(to).from.slice(0, 7);
+  const kasbonPotongan = sumKasbonPaymentsByEmployee(readJSON(KASBON_PAYMENTS_FILE), kasbonBulan);
   const leaves = leavesGaji;
   // Total menit kerja per employee|tanggal, dipakai buat cek "kerja >=12 jam di H-1" (Task #36).
   const workedMinutesMap = computeWorkedMinutesByEmployeeDate(records);
@@ -2952,6 +2954,20 @@ function reasonLabelAbsen(reason) {
       return sendJSON(res, 200, { ok: true });
     }
     // Admin: catat pembayaran/cicilan kasbon (dipotong dari gaji atau dibayar manual).
+    // Admin: ubah bulan kasbon pada pembayaran yang sudah ada (null = ikut tanggal bayar).
+    if (pathName.startsWith('/api/kasbon-payments/') && req.method === 'PUT') {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const pid = pathName.split('/')[3];
+      const body = JSON.parse((await readBody(req)).toString('utf8'));
+      const bulan = body.bulanKasbon === null || body.bulanKasbon === '' ? null : String(body.bulanKasbon || '');
+      if (bulan !== null && !/^\d{4}-\d{2}$/.test(bulan)) return sendJSON(res, 400, { error: 'Bulan kasbon harus format YYYY-MM.' });
+      const payments = readJSON(KASBON_PAYMENTS_FILE);
+      const pay = payments.find((x) => x.id === pid);
+      if (!pay) return sendJSON(res, 404, { error: 'Pembayaran tidak ditemukan' });
+      pay.bulanKasbon = bulan;
+      writeJSON(KASBON_PAYMENTS_FILE, payments);
+      return sendJSON(res, 200, { ok: true, payment: pay });
+    }
     if (pathName.startsWith('/api/kasbon/') && pathName.endsWith('/bayar') && req.method === 'POST') {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
       const id = pathName.split('/')[3];
@@ -2966,10 +2982,12 @@ function reasonLabelAbsen(reason) {
       if (k.jenis === 'potlang' || !jumlah) jumlah = sisa; // potlang selalu lunas sekaligus
       if (jumlah <= 0) return sendJSON(res, 400, { error: 'Tidak ada sisa kasbon untuk dibayar.' });
       if (jumlah > sisa) jumlah = sisa;
+      const bulanKasbon = /^\d{4}-\d{2}$/.test(String(body.bulanKasbon || '')) ? String(body.bulanKasbon) : null;
       payments.push({
         id: Date.now() + '_' + Math.random().toString(36).slice(2, 8),
         kasbonId: id, phone: k.phone, employee: k.employee, jumlah,
         tanggal: body.tanggal || dateKeyJakarta(new Date().toISOString()),
+        bulanKasbon, // bulan kalender kasbon yang dibayar (YYYY-MM); null = ikut tanggal bayar
         createdAt: new Date().toISOString(),
       });
       writeJSON(KASBON_PAYMENTS_FILE, payments);
