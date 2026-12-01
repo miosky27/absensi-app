@@ -681,11 +681,18 @@ function computePayrollSummary(records, config, from, to) {
   const empByName = {};
   for (const emp of config.employees) empByName[emp.name] = emp;
 
+  // Izin/sakit/cuti yang disetujui membebaskan potongan pulang cepat di tanggal itu.
+  const leaveCover = new Set();
+  for (const l of leaves) {
+    if (l.status !== 'approved' || l.type === 'alpa') continue;
+    for (let dk = l.startDate; dk <= l.endDate; dk = shiftDateKey(dk, 1)) leaveCover.add(l.employee + '|' + dk);
+  }
   for (const key of Object.keys(daily)) {
     const [employee, dateKey] = key.split('|');
     if (!byEmployee[employee]) byEmployee[employee] = makeEmpty(employee);
     const e = byEmployee[employee];
     const d = daily[key];
+    if (leaveCover.has(key)) d.pulangCepatMenit = 0;
     if (d.hadir) { e.hariHadir += 1; e.presentDates.add(dateKey); }
     // Lupa pulang di hari ini belum dihitung (karyawan mungkin masih bekerja).
     if (d.lupaMasuk || (d.lupaPulang && dateKey < todayKeyLupa)) e.lupaAbsenHari += 1;
