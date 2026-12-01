@@ -545,6 +545,13 @@ function countApprovedLeaveDaysByEmployee(leaves, from, to) {
 }
 
 // Total pembayaran/potongan kasbon per karyawan yang jatuh di dalam periode [from, to].
+// Bulan kalender kasbon untuk periode gaji yang berakhir di tanggal `to` (YYYY-MM-DD).
+function bulanKasbonUntukPeriode(to) {
+  const [y, m] = to.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const mm = String(m).padStart(2, '0');
+  return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(last).padStart(2, '0')}` };
+}
 function sumKasbonPaymentsByEmployee(payments, from, to) {
   const result = {};
   for (const p of payments) {
@@ -612,7 +619,10 @@ function computePayrollSummary(records, config, from, to) {
   const sakitDisetujui = countApprovedLeaveDaysByEmployee(leavesHitung.filter((l) => l.type === 'sakit'), from, to);
   const izinDisetujui = countApprovedLeaveDaysByEmployee(leavesHitung.filter((l) => l.type === 'izin'), from, to);
   const cutiSajaDisetujui = countApprovedLeaveDaysByEmployee(leavesHitung.filter((l) => l.type !== 'sakit' && l.type !== 'izin'), from, to);
-  const kasbonPotongan = sumKasbonPaymentsByEmployee(readJSON(KASBON_PAYMENTS_FILE), from, to);
+  // Kasbon pakai bulan kalender, bukan periode gaji: gaji 26 Okt - 25 Nov (dibayar Desember)
+  // memotong pembayaran kasbon tanggal 1 - 30 November.
+  const kasbonBulan = bulanKasbonUntukPeriode(to);
+  const kasbonPotongan = sumKasbonPaymentsByEmployee(readJSON(KASBON_PAYMENTS_FILE), kasbonBulan.from, kasbonBulan.to);
   const leaves = leavesGaji;
   // Total menit kerja per employee|tanggal, dipakai buat cek "kerja >=12 jam di H-1" (Task #36).
   const workedMinutesMap = computeWorkedMinutesByEmployeeDate(records);
