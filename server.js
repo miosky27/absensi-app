@@ -692,7 +692,9 @@ function computePayrollSummary(records, config, from, to) {
     const excusedByOvertimeH1 = prevWorkedMenit >= 12 * 60;
     if (d.terlambatMenit > 0 && !excusedByOvertimeH1) {
       e.terlambatMenit += d.terlambatMenit;
-      e.terlambatKali += 1;
+      // Kali terlambat dipakai untuk syarat kerajinan: hanya dihitung kalau hasil pembulatan per hari > 0 jam
+      // (sisa menit di bawah 15 dibuang seperti lembur).
+      if (roundJamBertingkat(d.terlambatMenit) > 0) e.terlambatKali += 1;
       e.jamTerlambat += roundJamBertingkat(d.terlambatMenit);
       e.terlambatMenitPotongan += d.terlambatMenit;
       e.jamTerlambatPotongan += roundJamBertingkat(d.terlambatMenit);
