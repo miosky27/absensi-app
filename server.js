@@ -655,15 +655,16 @@ function computePayrollSummary(records, config, from, to) {
     e.jamAwal += roundJamBertingkat(d.lemburAwalMenit);
     e.jamAkhir += roundJamBertingkat(d.lemburAkhirMenit);
     e.jamPulangCepat += roundJamBertingkat(d.pulangCepatMenit);
-    if (d.terlambatMenit > 0) {
+    // Task #36: terlambat tidak dihitung sama sekali kalau H-1 karyawan kerja >= 12 jam.
+    const prevKey = employee + '|' + shiftDateKey(dateKey, -1);
+    const prevWorkedMenit = workedMinutesMap[prevKey] || 0;
+    const excusedByOvertimeH1 = prevWorkedMenit >= 12 * 60;
+    if (d.terlambatMenit > 0 && !excusedByOvertimeH1) {
       e.terlambatMenit += d.terlambatMenit;
       e.terlambatKali += 1;
       e.jamTerlambat += roundJamBertingkat(d.terlambatMenit);
-      // Task #36: potongan keterlambatan tidak berlaku kalau H-1 karyawan kerja >= 12 jam.
-      const prevKey = employee + '|' + shiftDateKey(dateKey, -1);
-      const prevWorkedMenit = workedMinutesMap[prevKey] || 0;
-      const excusedByOvertimeH1 = prevWorkedMenit >= 12 * 60;
-      if (!excusedByOvertimeH1) { e.terlambatMenitPotongan += d.terlambatMenit; e.jamTerlambatPotongan += roundJamBertingkat(d.terlambatMenit); }
+      e.terlambatMenitPotongan += d.terlambatMenit;
+      e.jamTerlambatPotongan += roundJamBertingkat(d.terlambatMenit);
     }
   }
   // Jam lembur tambahan (tombol Lembur Masuk/Pulang) bisa ada pada tanggal tanpa absen
