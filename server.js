@@ -1812,13 +1812,15 @@ function reasonLabelAbsen(reason) {
         }
 
         const recs = [];
+        const dilewati = [];
         if (emp && dk && errs.length === 0) {
           for (const [jenis, col, label] of jenisKolom) {
             const j = jenis === 'masuk' ? jamMasuk : jamDari(get(col));
             if (!j.ok) { errs.push(label + ' tidak valid (gunakan HH:MM)'); continue; }
             if (!j.jam) continue;
             const key = emp.phone + '|' + dk + '|' + jenis;
-            if (sudahAda.has(key) || batch.has(key)) { errs.push(label + ' untuk tanggal ini sudah ada'); continue; }
+            if (sudahAda.has(key)) { dilewati.push(label); continue; } // jam yang sudah ada tidak diubah
+            if (batch.has(key)) { errs.push(label + ' ganda di file'); continue; }
             batch.add(key);
             recs.push({
               id: Date.now() + '_' + Math.random().toString(36).slice(2, 8),
@@ -1836,10 +1838,12 @@ function reasonLabelAbsen(reason) {
         }
 
         if (errs.length) item.pesan = errs.join('; ');
-        else {
+        else if (recs.length === 0) {
+          item.pesan = dilewati.length ? 'Semua jam untuk tanggal ini sudah ada, tidak ada yang diubah' : 'Tidak ada jam yang bisa disimpan';
+        } else {
           item.status = 'siap';
           item.jumlah = recs.length;
-          item.pesan = recs.length + ' jam akan disimpan';
+          item.pesan = recs.length + ' jam akan disimpan' + (dilewati.length ? '; dilewati karena sudah ada: ' + dilewati.join(', ') : '');
           newRecords.push(...recs);
         }
         baris.push(item);
