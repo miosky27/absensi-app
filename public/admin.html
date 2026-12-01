@@ -646,8 +646,8 @@
         <div id="sub-slip" class="card flat-m">
           <div class="toolbar">
             <div class="field"><label>Bulan Gaji</label><input type="month" id="gajiBulanInput" /></div>
-            <div class="field"><label>Dari</label><input type="date" id="gajiFromInput" /></div>
-            <div class="field"><label>Sampai</label><input type="date" id="gajiToInput" /></div>
+            <input type="hidden" id="gajiFromInput" />
+            <input type="hidden" id="gajiToInput" />
             <button class="btn secondary" id="loadGajiBtn" type="button">Tampilkan</button>
             <button class="btn secondary hide-m desk-only" id="exportGajiBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>Export Slip</button>
             <button class="btn secondary hide-m desk-only" id="exportRekapGajiBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>Export Rekap</button>
