@@ -3080,6 +3080,21 @@ document.getElementById('empFGajiPokok').addEventListener('input', updateNaturaO
 document.getElementById('empFDapatNatura').addEventListener('change', updateNaturaOtomatis);
 let empModalIndex = null; // null = tambah karyawan baru
 
+
+// ID karyawan otomatis: YY (2 angka tahun) + MM (bulan masuk) + urut 2 digit yang lanjut terus.
+function buatIdKaryawan(tanggalMasuk) {
+  const tgl = tanggalMasuk || hariIniJakarta();
+  const yy = tgl.slice(2, 4);
+  const mm = tgl.slice(5, 7);
+  let maks = 0;
+  currentEmployees.forEach((e) => {
+    const id = String(e.idNumber || '');
+    if (/^\d{6}$/.test(id)) maks = Math.max(maks, Number(id.slice(4)));
+  });
+  return yy + mm + String(maks + 1).padStart(2, '0');
+}
+document.getElementById('empFIdNumber').addEventListener('input', (ev) => { ev.target.dataset.auto = ''; });
+
 function openEmpModal(idx) {
   empModalIndex = idx;
   const isNew = idx === null;
@@ -3094,7 +3109,9 @@ function openEmpModal(idx) {
   document.getElementById('empFNamaDepan').value = emp.namaDepan || '';
   document.getElementById('empFNamaBelakang').value = emp.namaBelakang || '';
   document.getElementById('empFPhone').value = emp.phone || '';
-  document.getElementById('empFIdNumber').value = emp.idNumber || '';
+  const idField = document.getElementById('empFIdNumber');
+  idField.value = isNew ? buatIdKaryawan('') : (emp.idNumber || '');
+  idField.dataset.auto = isNew ? '1' : '';
   document.getElementById('empFPosition').value = emp.position || '';
   document.getElementById('empFLokasiKerja').value = emp.lokasiKerja || '';
   const lokasiSaran = [...new Set([...(currentLocations || []).map((l) => l.name), ...currentEmployees.map((e) => e.lokasiKerja)].map((v) => String(v || '').trim()).filter(Boolean))];
@@ -3133,12 +3150,18 @@ document.getElementById('empModalSaveBtn').addEventListener('click', async () =>
   const phone = document.getElementById('empFPhone').value.trim();
   if (!phone || !namaDepan) { msg.textContent = 'Nomor HP & Nama Depan wajib diisi.'; return; }
 
+  const idField = document.getElementById('empFIdNumber');
+  const tglMasukForm = document.getElementById('empFTanggalMasuk').value;
+  const idNumberFinal = (empModalIndex === null && (!idField.value.trim() || idField.dataset.auto === '1'))
+    ? buatIdKaryawan(tglMasukForm)
+    : idField.value.trim();
+
   const emp = {
     phone,
     namaDepan,
     namaBelakang,
     name: [namaDepan, namaBelakang].filter(Boolean).join(' ').trim(),
-    idNumber: document.getElementById('empFIdNumber').value.trim(),
+    idNumber: idNumberFinal,
     position: document.getElementById('empFPosition').value.trim(),
     lokasiKerja: document.getElementById('empFLokasiKerja').value.trim(),
     email: document.getElementById('empFEmail').value.trim(),
