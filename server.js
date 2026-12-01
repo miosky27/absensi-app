@@ -1997,6 +1997,60 @@ function reasonLabelAbsen(reason) {
       return res.end(xlsxBuffer);
     }
 
+    if (pathName === '/api/payroll/rekap-export' && req.method === 'GET') {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      if (!from || !to) return sendJSON(res, 400, { error: 'Parameter from dan to (YYYY-MM-DD) wajib diisi' });
+
+      const records = readJSON(RECORDS_FILE).filter((r) => r.dateKey >= from && r.dateKey <= to);
+      const payroll = getPayrollForPeriod(records, config, from, to);
+      if (payroll.length === 0) return sendJSON(res, 400, { error: 'Tidak ada karyawan yang dibayar pada periode ini (PKL tidak masuk perhitungan gaji).' });
+
+      const empByName = new Map(config.employees.map((e) => [e.name, e]));
+      const periodeStr = `${formatTanggalIndo(from)} - ${formatTanggalIndo(to)}`;
+      const B = XLSX_STYLE.BOLD;
+      const header = ['NO', 'NO ID', 'KARYAWAN', 'TANGGAL MASUK', 'BAGIAN', 'GAJI POKOK', 'TUNJ. FUNGSIONAL', 'TUNJ. NATURA', 'UPAH/JAM', 'HARI HADIR', 'UANG MAKAN',
+        'LEMBUR AWAL (JAM)', 'LEMBUR AWAL (Rp)', 'LEMBUR AKHIR (JAM)', 'LEMBUR AKHIR (Rp)', 'LEMBUR TAMBAHAN (JAM)', 'LEMBUR TAMBAHAN (Rp)',
+        'TOTAL PENDAPATAN', 'KERAJINAN', 'TRANSPORT', 'POTONGAN OFF', 'TERLAMBAT (KALI)', 'POTONGAN TERLAMBAT', 'POTONGAN PULANG CEPAT', 'KASBON', 'TOTAL POTONGAN', 'GAJI BERSIH'];
+      const sumKeys = ['gajiPokok', 'tunjanganFungsional', 'tunjanganNatura', 'uangMakan', 'lemburAwalJam', 'lemburAwalRp', 'lemburAkhirJam', 'lemburAkhirRp',
+        'lemburTambahanJam', 'lemburTambahanRp', 'totalPendapatan', 'kerajinanPaid', 'uangTransport', 'potonganOff', 'terlambatKali', 'potonganTerlambat',
+        'potonganPulangCepat', 'potonganKasbon', 'totalPotongan', 'gajiBersih'];
+      const rows = [
+        [{ v: `REKAP GAJI KARYAWAN - ${periodeStr}`, s: B }],
+        [],
+        header.map((h) => ({ v: h, s: B })),
+      ];
+      const totals = {};
+      payroll.forEach((p, i) => {
+        const emp = empByName.get(p.employee) || {};
+        const kerajinanPaid = p.kerajinanEligible ? p.kerajinan : 0;
+        const vals = { ...p, kerajinanPaid, potonganKasbon: p.potonganKasbon || 0 };
+        for (const k of sumKeys) totals[k] = (totals[k] || 0) + (Number(vals[k]) || 0);
+        rows.push([
+          i + 1, emp.idNumber || '-', p.employee, emp.tanggalMasuk || '-', emp.position || '-',
+          p.gajiPokok || 0, p.tunjanganFungsional || 0, p.tunjanganNatura || 0, p.upahPerJam || 0, p.hariHadir || 0, p.uangMakan || 0,
+          Number(p.lemburAwalJam) || 0, p.lemburAwalRp || 0, Number(p.lemburAkhirJam) || 0, p.lemburAkhirRp || 0,
+          Number(p.lemburTambahanJam) || 0, p.lemburTambahanRp || 0,
+          p.totalPendapatan || 0, kerajinanPaid, p.uangTransport || 0, p.potonganOff || 0, p.terlambatKali || 0,
+          p.potonganTerlambat || 0, p.potonganPulangCepat || 0, vals.potonganKasbon, p.totalPotongan || 0, p.gajiBersih || 0,
+        ]);
+      });
+      const totalRow = header.map(() => '');
+      totalRow[2] = { v: 'TOTAL', s: B };
+      const colMap = { 5: 'gajiPokok', 6: 'tunjanganFungsional', 7: 'tunjanganNatura', 10: 'uangMakan', 11: 'lemburAwalJam', 12: 'lemburAwalRp', 13: 'lemburAkhirJam', 14: 'lemburAkhirRp', 15: 'lemburTambahanJam', 16: 'lemburTambahanRp', 17: 'totalPendapatan', 18: 'kerajinanPaid', 19: 'uangTransport', 20: 'potonganOff', 21: 'terlambatKali', 22: 'potonganTerlambat', 23: 'potonganPulangCepat', 24: 'potonganKasbon', 25: 'totalPotongan', 26: 'gajiBersih' };
+      for (const [idx, key] of Object.entries(colMap)) totalRow[idx] = { v: Math.round((totals[key] || 0) * 100) / 100, s: B };
+      rows.push([]);
+      rows.push(totalRow);
+
+      const xlsxBuffer = buildXlsx([{ name: 'Rekap Gaji', rows }]);
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="rekap-gaji-${from}_${to}.xlsx"`,
+      });
+      return res.end(xlsxBuffer);
+    }
+
     // ---- Laporan untuk otomasi (dilindungi report key, bukan token admin) ----
     if (pathName === '/api/daily-report' && req.method === 'GET') {
       const key = url.searchParams.get('key');

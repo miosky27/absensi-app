@@ -648,7 +648,8 @@
             <div class="field"><label>Dari</label><input type="date" id="gajiFromInput" /></div>
             <div class="field"><label>Sampai</label><input type="date" id="gajiToInput" /></div>
             <button class="btn secondary" id="loadGajiBtn" type="button">Tampilkan</button>
-            <button class="btn secondary hide-m desk-only" id="exportGajiBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>Export</button>
+            <button class="btn secondary hide-m desk-only" id="exportGajiBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>Export Slip</button>
+            <button class="btn secondary hide-m desk-only" id="exportRekapGajiBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>Export Rekap</button>
             <div class="spacer"></div>
             <span class="badge pending" id="periodeTerkunciBadge">Periode belum dikunci</span>
             <button class="btn" id="kunciPeriodeBtn" type="button"><svg class="ic" id="kunciPeriodeIcon"><use href="#i-lock"/></svg><span id="kunciPeriodeLabel">Kunci Periode</span></button>
@@ -2072,6 +2073,28 @@ document.getElementById('exportGajiBtn').addEventListener('click', async () => {
     const disposition = res.headers.get('Content-Disposition') || '';
     const match = disposition.match(/filename="([^"]+)"/);
     const filename = match ? match[1] : `slip-gaji-${from}_${to}.xlsx`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert('Gagal mengunduh: ' + e.message);
+  }
+});
+
+document.getElementById('exportRekapGajiBtn').addEventListener('click', async () => {
+  const from = document.getElementById('gajiFromInput').value;
+  const to = document.getElementById('gajiToInput').value;
+  if (!from || !to) { alert('Pilih periode (Dari/Sampai) dulu, lalu klik Tampilkan.'); return; }
+  if (lastPayroll.length === 0) { alert('Klik Tampilkan dulu untuk memuat data gaji.'); return; }
+  try {
+    const res = await fetch(`/api/payroll/rekap-export?from=${from}&to=${to}`, { headers: authHeaders() });
+    if (!res.ok) { const err = await res.json().catch(() => ({})); alert(err.error || 'Gagal membuat file rekap.'); return; }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : `rekap-gaji-${from}_${to}.xlsx`;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = filename;
