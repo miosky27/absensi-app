@@ -645,6 +645,7 @@
 
         <div id="sub-slip" class="card flat-m">
           <div class="toolbar">
+            <div class="field"><label>Bulan Gaji</label><input type="month" id="gajiBulanInput" /></div>
             <div class="field"><label>Dari</label><input type="date" id="gajiFromInput" /></div>
             <div class="field"><label>Sampai</label><input type="date" id="gajiToInput" /></div>
             <button class="btn secondary" id="loadGajiBtn" type="button">Tampilkan</button>
@@ -1259,6 +1260,7 @@ function showApp() {
   const period = defaultPayrollPeriod();
   document.getElementById('gajiFromInput').value = period.from;
   document.getElementById('gajiToInput').value = period.to;
+  document.getElementById('gajiBulanInput').value = bulanGajiDariPeriode(period.to);
   loadConfig().then(loadDaily);
   loadMonthly();
   loadDashboard();
@@ -1561,7 +1563,29 @@ document.querySelectorAll('#page-gaji .tab').forEach((tab) => {
 
 document.getElementById('dateInput').addEventListener('change', loadDaily);
 document.getElementById('dailyShowBtn').addEventListener('click', loadDaily);
+// Bulan gaji N = periode 26 bulan N-2 s.d. 25 bulan N-1 (contoh: Desember = 26 Okt - 25 Nov).
+function periodeGajiDariBulan(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 3, 26)).toISOString().slice(0, 10);
+  const to = new Date(Date.UTC(y, m - 2, 25)).toISOString().slice(0, 10);
+  return { from, to };
+}
+function bulanGajiDariPeriode(toYmd) {
+  const d = new Date(toYmd + 'T00:00:00Z');
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  return d.toISOString().slice(0, 7);
+}
+document.getElementById('gajiBulanInput').addEventListener('change', () => {
+  const bulan = document.getElementById('gajiBulanInput').value;
+  if (!bulan) return;
+  const period = periodeGajiDariBulan(bulan);
+  document.getElementById('gajiFromInput').value = period.from;
+  document.getElementById('gajiToInput').value = period.to;
+  loadGaji();
+});
 ['gajiFromInput', 'gajiToInput'].forEach((id) => document.getElementById(id).addEventListener('change', () => {
+  const to = document.getElementById('gajiToInput').value;
+  if (to) document.getElementById('gajiBulanInput').value = bulanGajiDariPeriode(to);
   if (window.matchMedia('(max-width: 860px)').matches) loadGaji();
 }));
 document.getElementById('rekapFilterBtn').addEventListener('click', loadMonthly);
