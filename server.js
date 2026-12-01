@@ -546,6 +546,15 @@ function countApprovedLeaveDaysByEmployee(leaves, from, to) {
 
 // Total pembayaran/potongan kasbon per karyawan yang jatuh di dalam periode [from, to].
 // Bulan kalender kasbon untuk periode gaji yang berakhir di tanggal `to` (YYYY-MM-DD).
+// Periode gaji berakhir tanggal 25. Periode terakhir yang sudah selesai pada hari `hariIni` (YYYY-MM-DD).
+function periodeGajiTerakhirSelesai(hariIni) {
+  const [y, m, d] = hariIni.split('-').map(Number);
+  // Jika hari ini setelah tanggal 25, periode yang berakhir bulan ini sudah selesai.
+  const akhirBulan = d > 25 ? new Date(Date.UTC(y, m - 1, 25)) : new Date(Date.UTC(y, m - 2, 25));
+  const to = akhirBulan.toISOString().slice(0, 10);
+  const from = new Date(Date.UTC(akhirBulan.getUTCFullYear(), akhirBulan.getUTCMonth() - 1, 26)).toISOString().slice(0, 10);
+  return { from, to };
+}
 function bulanKasbonUntukPeriode(to) {
   const [y, m] = to.split('-').map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -1263,9 +1272,14 @@ const server = http.createServer(async (req, res) => {
       const emp = config.employees.find((e) => e.phone === phone);
       if (!emp) return sendJSON(res, 404, { error: 'Nomor telepon tidak terdaftar' });
 
-      const defaultPeriod = defaultPayrollPeriod();
+      // Karyawan hanya bisa melihat slip periode yang sudah selesai (tanggal akhir sudah lewat).
+      const hariIni = dateKeyJakarta(new Date().toISOString());
+      const defaultPeriod = periodeGajiTerakhirSelesai(hariIni);
       const from = url.searchParams.get('from') || defaultPeriod.from;
       const to = url.searchParams.get('to') || defaultPeriod.to;
+      if (to >= hariIni) {
+        return sendJSON(res, 403, { error: 'Slip gaji periode ini belum bisa dilihat. Slip tersedia setelah periode selesai.' });
+      }
 
       const records = readJSON(RECORDS_FILE).filter((r) => r.dateKey >= from && r.dateKey <= to);
       const payroll = getPayrollForPeriod(records, config, from, to);
