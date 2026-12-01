@@ -2180,7 +2180,7 @@ function showSlipDetail(p, from, to) {
       <tr>
         <td class="lbl">Tunjangan Fungsional</td><td class="colon">:</td><td class="val">${formatRupiah(p.tunjanganFungsional || 0)}</td>
         <td class="sp"></td>
-        <td class="lbl">Terlambat <span class="sub">${p.terlambatMenit || 0} menit</span></td><td class="colon">:</td><td class="val">${formatRupiah(p.potonganTerlambat)}</td>
+        <td class="lbl">Terlambat <span class="sub">${formatJamKoma(p.terlambatJam || 0)} j</span></td><td class="colon">:</td><td class="val">${formatRupiah(p.potonganTerlambat)}</td>
       </tr>
       <tr>
         <td class="lbl">Tunjangan Natura</td><td class="colon">:</td><td class="val">${formatRupiah(p.tunjanganNatura || 0)}</td>

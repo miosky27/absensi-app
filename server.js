@@ -2020,7 +2020,7 @@ function reasonLabelAbsen(reason) {
           [],
           [sect('PENDAPATAN'), '', '', '', sect('POTONGAN'), '', ''],
           [bold('Gaji Pokok'), ':', formatRupiahServer(p.gajiPokok || 0), '', bold(`Tidak Masuk (${p.offBerlebih})`), ':', formatRupiahServer(p.potonganOff)],
-          [bold('Tunjangan Fungsional'), ':', formatRupiahServer(p.tunjanganFungsional || 0), '', bold(`Terlambat (${p.terlambatMenit || 0} menit)`), ':', formatRupiahServer(p.potonganTerlambat)],
+          [bold('Tunjangan Fungsional'), ':', formatRupiahServer(p.tunjanganFungsional || 0), '', bold(`Terlambat (${formatJamKoma(p.terlambatJam || 0)} j)`), ':', formatRupiahServer(p.potonganTerlambat)],
           [bold('Tunjangan Natura'), ':', formatRupiahServer(p.tunjanganNatura || 0), '', bold('Pulang Cepat'), ':', formatRupiahServer(p.potonganPulangCepat)],
           [bold('Uang Makan'), ':', formatRupiahServer(p.uangMakan), '', bold('Kasbon'), ':', formatRupiahServer(p.potonganKasbon || 0)],
           [bold(`Lembur Awal (${formatJamKoma(p.lemburAwalJam)} j)`), ':', formatRupiahServer(p.lemburAwalRp)],
