@@ -2955,6 +2955,20 @@ function reasonLabelAbsen(reason) {
     }
     // Admin: catat pembayaran/cicilan kasbon (dipotong dari gaji atau dibayar manual).
     // Admin: ubah bulan kasbon pada pembayaran yang sudah ada (null = ikut tanggal bayar).
+    // Admin: ubah bulan kasbon untuk semua pembayaran pada tanggal bayar tertentu (?tanggal=YYYY-MM-DD).
+    if (pathName === '/api/kasbon-payments' && req.method === 'PUT') {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const tgl = url.searchParams.get('tanggal') || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return sendJSON(res, 400, { error: 'Parameter tanggal (YYYY-MM-DD) wajib diisi' });
+      const body = JSON.parse((await readBody(req)).toString('utf8'));
+      const bulan = String(body.bulanKasbon || '');
+      if (!/^\d{4}-\d{2}$/.test(bulan)) return sendJSON(res, 400, { error: 'Bulan kasbon harus format YYYY-MM.' });
+      const payments = readJSON(KASBON_PAYMENTS_FILE);
+      const changed = payments.filter((x) => x.tanggal === tgl);
+      changed.forEach((x) => { x.bulanKasbon = bulan; });
+      writeJSON(KASBON_PAYMENTS_FILE, payments);
+      return sendJSON(res, 200, { ok: true, updated: changed.length });
+    }
     if (pathName.startsWith('/api/kasbon-payments/') && req.method === 'PUT') {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
       const pid = pathName.split('/')[3];
