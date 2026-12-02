@@ -2562,7 +2562,7 @@ async function loadLeavesBulan(bulan) {
   box.style.display = '';
   box.innerHTML = list.length === 0
     ? '<div class="muted" style="padding:12px 0">Tidak ada izin, cuti, atau sakit di bulan ini.</div>'
-    : `<table class="rtable"><thead><tr><th>Nama</th><th>Jenis</th><th>Tanggal</th></tr></thead><tbody>${list.map((l) => `<tr><td>${esc(l.employee)}</td><td>${esc(LEAVE_TYPE[l.type] || l.type)}</td><td>${rentangTgl(l.startDate, l.endDate)}</td></tr>`).join('')}</tbody></table>`;
+    : `<table class="rtable"><thead><tr><th>Nama</th><th>Jenis</th><th>Tanggal</th><th>Keterangan</th></tr></thead><tbody>${list.map((l) => `<tr><td>${esc(l.employee)}</td><td>${esc(LEAVE_TYPE[l.type] || l.type)}</td><td>${rentangTgl(l.startDate, l.endDate)}</td><td class="muted">${esc(l.reason || '—')}</td></tr>`).join('')}</tbody></table>`;
   document.getElementById('leaveEmpty').textContent = '';
 }
 
