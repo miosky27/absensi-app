@@ -318,3 +318,18 @@ test('jadwal kerja karyawan jadi patokan kalau absen tidak punya shift', async (
   const { p } = await s.payrollOf('Eka');
   assert.equal(p.terlambatJam, 0.5, 'patokan dari jadwal karyawan, bukan default 08:00');
 });
+
+test('sakit tumpang tindih: status surat dokter ikut data yang paling baru', async (t) => {
+  const s = await startServer();
+  t.after(s.stop);
+  s.addEmployee('Dina', '0814', '2025-01-01');
+  s.write('records.json', []);
+  // Pengajuan lama bersurat dokter, pengajuan baru (diedit kemudian) tanpa surat dokter.
+  s.write('leaves.json', [
+    { id: 'a', phone: '0814', employee: 'Dina', type: 'sakit', startDate: '2026-10-01', endDate: '2026-10-10', status: 'approved', suratDokter: true, createdAt: '2026-09-01T00:00:00Z' },
+    { id: 'b', phone: '0814', employee: 'Dina', type: 'sakit', startDate: '2026-10-05', endDate: '2026-10-12', status: 'approved', suratDokter: false, createdAt: '2026-09-02T00:00:00Z', updatedAt: '2026-10-20T00:00:00Z' },
+  ]);
+  const { p } = await s.payrollOf('Dina');
+  // Episode 1-12 Okt tanpa surat dokter: 2 hari pertama gratis, 10 hari dipotong 1x gaji harian (100rb).
+  assert.equal(p.potonganSakit, 10 * 100000);
+});

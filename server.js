@@ -631,14 +631,15 @@ function getPayrollForPeriod(records, config, from, to) {
 function hitungSakitDiPotong(employee, from, to, leaves, presentDates) {
   const list = leaves
     .filter((l) => l.employee === employee && l.type === 'sakit' && l.status === 'approved')
-    .map((l) => ({ s: l.startDate, e: l.endDate, dokter: !!l.suratDokter }))
+    .map((l) => ({ s: l.startDate, e: l.endDate, dokter: !!l.suratDokter, t: l.updatedAt || l.createdAt || '' }))
     .sort((a, b) => a.s.localeCompare(b.s));
   const episodes = [];
   for (const x of list) {
     const cur = episodes[episodes.length - 1];
     if (cur && x.s <= shiftDateKey(cur.e, 1)) {
+      // Pengajuan yang tumpang tindih: ikut status surat dokter dari data yang paling baru.
       if (x.e > cur.e) cur.e = x.e;
-      cur.dokter = cur.dokter || x.dokter;
+      if (x.t >= cur.t) { cur.dokter = x.dokter; cur.t = x.t; }
     } else {
       episodes.push({ ...x });
     }
@@ -2639,6 +2640,7 @@ function reasonLabelAbsen(reason) {
         phone: emp.phone, employee: emp.name, type: body.type, startDate: body.startDate, endDate: body.endDate,
         reason: String(body.reason || ''), status,
         suratDokter: body.type === 'sakit' && !!body.suratDokter,
+        updatedAt: new Date().toISOString(),
       });
       delete l.pengajuanTerlambat; delete l.terlambatSakitMenit; delete l.jamPengajuan;
       applyJamPengajuanAdmin(l, body, config);
