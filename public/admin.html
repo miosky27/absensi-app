@@ -1019,6 +1019,7 @@
         <div class="field"><label>Lokasi Kerja</label><input type="text" id="empFLokasiKerja" list="empFLokasiKerjaList" placeholder="Contoh: Outlet Indramayu" /><datalist id="empFLokasiKerjaList"></datalist></div>
         <div class="field"><label>Email</label><input type="email" id="empFEmail" /></div>
         <div class="field"><label>Tanggal Masuk</label><input type="date" id="empFTanggalMasuk" /></div>
+        <div class="field"><label>Tanggal Resign</label><input type="date" id="empFTanggalResign" /></div>
         <div class="field"><label>Status</label><select id="empFStatus"><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option></select></div>
         <div class="field"><label>Gaji Pokok (Rp)</label><input type="number" id="empFGajiPokok" /></div>
         <div class="field"><label>Upah Lembur/Jam (Rp)</label><input type="number" id="empFUpahLembur" placeholder="Kosongkan = Gaji Pokok ÷ 240" /></div>
@@ -3100,6 +3101,7 @@ function openEmpModal(idx) {
   document.getElementById('empFLokasiKerjaList').innerHTML = lokasiSaran.map((v) => '<option value="' + esc(v) + '"></option>').join('');
   document.getElementById('empFEmail').value = emp.email || '';
   document.getElementById('empFTanggalMasuk').value = emp.tanggalMasuk || '';
+  document.getElementById('empFTanggalResign').value = emp.tanggalResign || '';
   document.getElementById('empFGajiPokok').value = emp.gajiPokok || '';
   document.getElementById('empFUpahLembur').value = emp.upahLemburPerJam || '';
   document.getElementById('empFTunjanganFungsional').value = emp.tunjanganFungsional || '';
@@ -3141,6 +3143,7 @@ document.getElementById('empModalSaveBtn').addEventListener('click', async () =>
     lokasiKerja: document.getElementById('empFLokasiKerja').value.trim(),
     email: document.getElementById('empFEmail').value.trim(),
     tanggalMasuk: document.getElementById('empFTanggalMasuk').value,
+    tanggalResign: document.getElementById('empFTanggalResign').value,
     gajiPokok: Number(document.getElementById('empFGajiPokok').value) || 0,
     upahLemburPerJam: Number(document.getElementById('empFUpahLembur').value) || 0,
     tunjanganFungsional: Number(document.getElementById('empFTunjanganFungsional').value) || 0,

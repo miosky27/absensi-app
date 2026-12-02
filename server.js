@@ -762,8 +762,13 @@ function computePayrollSummary(records, config, from, to) {
     // jatah off gratis -- jatah itu haknya karyawan yang sudah bekerja, bukan buat hari sebelum
     // dia resmi join. Kuota jatah off cuma dipakai buat hari alpa SETELAH tanggal masuk kerja,
     // diambil dulu dari hari2 absen yang PALING AWAL secara kronologis di antara hari2 itu.
-    const preJoinAbsentDates = tanggalMasuk ? absentDates.filter((dk) => dk < tanggalMasuk) : [];
-    const postJoinAbsentDates = tanggalMasuk ? absentDates.filter((dk) => dk >= tanggalMasuk) : absentDates;
+    // Hari alpa SETELAH tanggal resign (karyawan sudah keluar) cuma dipotong 1x upah harian,
+    // tidak ikut kuota off dan tidak kena pengali 2x. Hari alpa sebelum resign tetap pakai aturan biasa.
+    const tanggalResign = emp.tanggalResign || null;
+    const resignAbsentDates = tanggalResign ? absentDates.filter((dk) => dk >= tanggalResign) : [];
+    const regularAbsentDates = tanggalResign ? absentDates.filter((dk) => dk < tanggalResign) : absentDates;
+    const preJoinAbsentDates = tanggalMasuk ? regularAbsentDates.filter((dk) => dk < tanggalMasuk) : [];
+    const postJoinAbsentDates = tanggalMasuk ? regularAbsentDates.filter((dk) => dk >= tanggalMasuk) : regularAbsentDates;
     // Kalau karyawan baru mulai kerja DI TENGAH periode ini, jatah off-nya diprorata dari
     // jumlah hari sejak dia masuk kerja sampai akhir periode -- aturannya 1 kali jatah off
     // per 7 hari kerja (6 hari kerja + 1 hari off), bukan jatah penuh satu periode utuh.
@@ -776,7 +781,7 @@ function computePayrollSummary(records, config, from, to) {
       : (config.jatahOffPerPeriode || 0);
     const postJoinOverQuota = Math.max(0, postJoinAbsentDates.length - jatah);
     const chargedPostJoinDates = postJoinOverQuota > 0 ? postJoinAbsentDates.slice(postJoinAbsentDates.length - postJoinOverQuota) : [];
-    const chargedAbsentDates = [...preJoinAbsentDates, ...chargedPostJoinDates];
+    const chargedAbsentDates = [...preJoinAbsentDates, ...chargedPostJoinDates, ...resignAbsentDates];
     const offBerlebih = chargedAbsentDates.length;
     const sakitDiPotong = hitungSakitDiPotong(e.employee, from, to, leaves, e.presentDates);
     const potonganSakit = Math.round(sakitDiPotong.length * gajiHarian);
@@ -805,7 +810,9 @@ function computePayrollSummary(records, config, from, to) {
     const kerajinan = kerajinanEligible ? Math.round(totalPendapatan * 0.1) : 0;
 
     const potonganOff = Math.round(chargedAbsentDates.reduce((sum, dk) => {
-      const pengali = (tanggalMasuk && dk < tanggalMasuk) ? 1 : (config.pengaliPotonganOff || 0);
+      const pengali = ((tanggalMasuk && dk < tanggalMasuk) || (tanggalResign && dk >= tanggalResign))
+        ? 1
+        : (config.pengaliPotonganOff || 0);
       return sum + gajiHarian * pengali;
     }, 0));
     const potonganTerlambat = Math.round(terlambatJamPotongan * upahJam);

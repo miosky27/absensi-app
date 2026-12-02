@@ -289,3 +289,18 @@ test('export karyawan berupa Excel dan file itu bisa diimport lagi', async (t) =
   assert.equal(imp.status, 200);
   assert.equal(imp.body.updated, 1);
 });
+
+test('karyawan resign di tengah periode: alpa sejak tanggal resign cuma dipotong 1x upah harian', async (t) => {
+  const s = await startServer();
+  t.after(s.stop);
+  s.addEmployee('Chintya', '0813', '2025-01-01');
+  const c = s.read('config.json');
+  c.employees[0].tanggalResign = '2026-10-16'; // 10 hari terakhir periode (16-25 Okt)
+  s.write('config.json', c);
+  s.write('records.json', []);
+  const { p } = await s.payrollOf('Chintya');
+  assert.equal(p.hariTidakHadir, 30);
+  // 20 hari sebelum resign (26 Sep-15 Okt): jatah 5 -> 15 kena 2x. 10 hari setelah resign kena 1x, tidak pakai jatah
+  assert.equal(p.offBerlebih, 15 + 10, '15 alpa sebelum resign di atas jatah + 10 alpa setelah resign');
+  assert.equal(p.potonganOff, 15 * 200000 + 10 * 100000, 'sebelum resign 2x, setelah resign 1x');
+});
