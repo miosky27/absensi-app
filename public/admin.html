@@ -603,6 +603,7 @@
         </div>
         <div class="card flat-m">
           <div class="toolbar desk-only" style="margin-bottom:18px">
+            <div class="field"><label>Bulan</label><input type="month" id="leaveBulanFilter" /></div>
             <div class="field"><label>Tanggal berlaku</label><input type="date" id="leaveDateFilter" /></div>
             <div class="field"><label>Status</label>
               <select id="leaveStatusFilter">
@@ -624,6 +625,7 @@
             <button class="btn secondary" type="button" id="leaveExportBtn"><svg class="ic"><use href="#i-download"/></svg>Export</button>
           </div>
           <div class="table-wrap">
+            <div id="leaveBulanList" style="display:none"></div>
             <table id="leaveTable" class="rtable">
               <thead><tr><th>Nama</th><th>Jenis</th><th>Mulai</th><th>Selesai</th><th>Alasan</th><th>Status</th><th class="num">Aksi</th></tr></thead>
               <tbody></tbody>
@@ -2399,6 +2401,10 @@ async function leaveAction(id, act) {
 }
 
 async function loadLeaves() {
+  const bulan = document.getElementById('leaveBulanFilter').value;
+  if (bulan) return loadLeavesBulan(bulan);
+  document.getElementById('leaveBulanList').style.display = 'none';
+  document.getElementById('leaveTable').style.display = '';
   const date = document.getElementById('leaveDateFilter').value;
   const status = document.getElementById('leaveStatusFilter').value;
   const params = new URLSearchParams();
@@ -2540,7 +2546,28 @@ document.getElementById('leaveExportBtn').addEventListener('click', async () => 
     alert('Gagal mengunduh: ' + e.message);
   }
 });
+// Tampilan ringkas per bulan: hanya nama, jenis, dan tanggal izin/cuti/sakit.
+async function loadLeavesBulan(bulan) {
+  const status = document.getElementById('leaveStatusFilter').value;
+  const [y, m] = bulan.split('-').map(Number);
+  const awal = `${bulan}-01`;
+  const akhir = `${bulan}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+  const res = await fetch('/api/leaves', { headers: authHeaders() });
+  const data = await res.json();
+  const list = (data.leaves || [])
+    .filter((l) => (!status || l.status === status) && l.status !== 'rejected' && l.startDate <= akhir && l.endDate >= awal)
+    .sort((a, b) => a.employee.localeCompare(b.employee) || a.startDate.localeCompare(b.startDate));
+  document.getElementById('leaveTable').style.display = 'none';
+  const box = document.getElementById('leaveBulanList');
+  box.style.display = '';
+  box.innerHTML = list.length === 0
+    ? '<div class="muted" style="padding:12px 0">Tidak ada izin, cuti, atau sakit di bulan ini.</div>'
+    : `<table class="rtable"><thead><tr><th>Nama</th><th>Jenis</th><th>Tanggal</th></tr></thead><tbody>${list.map((l) => `<tr><td>${esc(l.employee)}</td><td>${esc(LEAVE_TYPE[l.type] || l.type)}</td><td>${rentangTgl(l.startDate, l.endDate)}</td></tr>`).join('')}</tbody></table>`;
+  document.getElementById('leaveEmpty').textContent = '';
+}
+
 document.getElementById('leaveClearBtn').addEventListener('click', () => {
+  document.getElementById('leaveBulanFilter').value = '';
   document.getElementById('leaveDateFilter').value = '';
   document.getElementById('leaveStatusFilter').value = '';
   loadLeaves();
