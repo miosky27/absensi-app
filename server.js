@@ -963,7 +963,7 @@ function hashPassword(pw) {
   return crypto.createHash('sha256').update(String(pw)).digest('hex');
 }
 
-const { buildXlsx, XLSX_STYLE } = require('./lib/xlsx-write');
+const { buildXlsx, buildZipStore, XLSX_STYLE } = require('./lib/xlsx-write');
 const keu = require('./lib/keuangan');
 
 // Kunci laporan: diturunkan dari password admin, supaya tidak perlu disimpan
