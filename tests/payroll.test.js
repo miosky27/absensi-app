@@ -304,3 +304,17 @@ test('karyawan resign di tengah periode: alpa sejak tanggal resign cuma dipotong
   assert.equal(p.offBerlebih, 15 + 10, '15 alpa sebelum resign di atas jatah + 10 alpa setelah resign');
   assert.equal(p.potonganOff, 15 * 200000 + 10 * 100000, 'sebelum resign 2x, setelah resign 1x');
 });
+
+test('jadwal kerja karyawan jadi patokan kalau absen tidak punya shift', async (t) => {
+  const s = await startServer();
+  t.after(s.stop);
+  s.addEmployee('Eka', '0815', '2025-01-01');
+  const c = s.read('config.json');
+  c.employees[0].jadwalMulai = '09:00';
+  c.employees[0].jadwalSelesai = '17:00';
+  s.write('config.json', c);
+  // Absen manual tanpa shift: masuk 09:30 (jadwal 09:00, toleransi 15 menit -> terlambat 15 menit = 0,5 jam)
+  s.write('records.json', [rec('Eka', 'masuk', '2026-10-05', '09:30', { shiftStart: null, shiftEnd: null })]);
+  const { p } = await s.payrollOf('Eka');
+  assert.equal(p.terlambatJam, 0.5, 'patokan dari jadwal karyawan, bukan default 08:00');
+});

@@ -281,6 +281,13 @@ function findShift(location, shiftName) {
 // Jam kerja standar sebelum dihitung lembur.
 const JAM_KERJA_STANDAR_MENIT = 8 * 60;
 
+// Jadwal kerja per karyawan (jam masuk & jam pulang dari form karyawan). null kalau belum diisi.
+function jadwalKerjaKaryawan(config, namaKaryawan) {
+  const emp = ((config && config.employees) || []).find((e) => e.name === namaKaryawan);
+  if (!emp || !emp.jadwalMulai || !emp.jadwalSelesai) return null;
+  return { mulai: emp.jadwalMulai, selesai: emp.jadwalSelesai };
+}
+
 function timeToMinutes(hhmm) {
   const [h, m] = String(hhmm).split(':').map(Number);
   return h * 60 + m;
@@ -357,11 +364,15 @@ function computePayrollDailyByEmployeeDate(records, toleransiMenit, config) {
   // shiftStart/shiftEnd sendiri — misalnya absen yang di-input manual oleh admin (tombol
   // "+ Isi" di menu Absensi), yang tidak melalui pemilihan shift seperti absen GPS biasa.
   // Tanpa fallback ini, jam lembur/pulang-cepat tidak pernah terhitung untuk absen manual.
-  const fallbackShiftStart = timeToMinutes((config && config.workStartTime) || '08:00');
-  const fallbackShiftEnd = fallbackShiftStart + JAM_KERJA_STANDAR_MENIT;
+  const fallbackShiftStartDefault = timeToMinutes((config && config.workStartTime) || '08:00');
+  const fallbackShiftEndDefault = fallbackShiftStartDefault + JAM_KERJA_STANDAR_MENIT;
   const result = {};
   for (const key of Object.keys(grouped)) {
     const g = grouped[key];
+    // Jadwal kerja karyawan (dari form karyawan) jadi patokan. Kalau belum diisi, pakai default.
+    const jadwalEmp = jadwalKerjaKaryawan(config, key.split('|')[0]);
+    const fallbackShiftStart = jadwalEmp ? timeToMinutes(jadwalEmp.mulai) : fallbackShiftStartDefault;
+    const fallbackShiftEnd = jadwalEmp ? timeToMinutes(jadwalEmp.selesai) : fallbackShiftEndDefault;
     // Lupa absen masuk (cuma ada absen pulang): absen pulang tidak menyimpan shift, jadi shift
     // ditebak dari lokasi absen pulang -- shift di lokasi itu yang jam pulangnya paling dekat.
     if (g.masuk === null && g.keluar !== null && g.shiftStart === null) {
@@ -1565,11 +1576,14 @@ function reasonLabelAbsen(reason) {
         }
         for (const [name, g] of Object.entries(byEmp)) {
           if (g.masuk && !g.keluar && date < todayKey) {
-            const jam = g.masuk.shiftEnd || null;
+            const jadwalEmp = jadwalKerjaKaryawan(config, name);
+            const jam = g.masuk.shiftEnd || (jadwalEmp && jadwalEmp.selesai) || null;
             if (jam) lupaAbsen[name] = { type: 'keluar', jam, shift: g.masuk.shift || '' };
           } else if (!g.masuk && g.keluar) {
             const sh = inferShiftFromKeluar(g.keluar.nearestLocation, timeToMinutes(g.keluar.timeHHMM), config);
+            const jadwalEmp = jadwalKerjaKaryawan(config, name);
             if (sh) lupaAbsen[name] = { type: 'masuk', jam: sh.startTime, shift: sh.name };
+            else if (jadwalEmp) lupaAbsen[name] = { type: 'masuk', jam: jadwalEmp.mulai, shift: '' };
           }
         }
       }
