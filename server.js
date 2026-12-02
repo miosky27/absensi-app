@@ -963,7 +963,7 @@ function hashPassword(pw) {
   return crypto.createHash('sha256').update(String(pw)).digest('hex');
 }
 
-const { buildXlsx, buildZipStore, XLSX_STYLE } = require('./lib/xlsx-write');
+const { buildXlsx, tulisZipStream, XLSX_STYLE } = require('./lib/xlsx-write');
 const keu = require('./lib/keuangan');
 
 // Kunci laporan: diturunkan dari password admin, supaya tidak perlu disimpan
@@ -2310,27 +2310,27 @@ function reasonLabelAbsen(reason) {
     // Backup seluruh data (semua file .json + foto absen + foto karyawan) dalam satu file .zip.
     if (pathName === '/api/backup' && req.method === 'GET') {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
-      const backupFiles = [];
+      // Daftar file saja; isi file dibaca satu per satu saat ditulis ke response (hemat memori).
+      const entries = [];
       for (const f of fs.readdirSync(DATA_DIR)) {
         const full = path.join(DATA_DIR, f);
-        if (f.endsWith('.json') && fs.statSync(full).isFile()) backupFiles.push({ name: f, data: fs.readFileSync(full) });
+        if (f.endsWith('.json') && fs.statSync(full).isFile()) entries.push({ name: f, path: full });
       }
       for (const dir of ['photos', 'employee-photos']) {
         const d = path.join(DATA_DIR, dir);
         if (!fs.existsSync(d)) continue;
         for (const f of fs.readdirSync(d)) {
           const full = path.join(d, f);
-          if (fs.statSync(full).isFile()) backupFiles.push({ name: `${dir}/${f}`, data: fs.readFileSync(full) });
+          if (fs.statSync(full).isFile()) entries.push({ name: `${dir}/${f}`, path: full });
         }
       }
-      const zipBuf = buildZipStore(backupFiles);
       const tanggal = dateKeyJakarta(new Date().toISOString());
       res.writeHead(200, {
         'Content-Type': 'application/zip',
         'Content-Disposition': `attachment; filename="backup-absensi-${tanggal}.zip"`,
-        'Content-Length': zipBuf.length,
       });
-      return res.end(zipBuf);
+      await tulisZipStream(res, entries);
+      return;
     }
 
     if (pathName === '/api/config' && req.method === 'GET') {
