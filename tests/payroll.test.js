@@ -333,3 +333,23 @@ test('sakit tumpang tindih: status surat dokter ikut data yang paling baru', asy
   // Episode 1-12 Okt tanpa surat dokter: 2 hari pertama gratis, 10 hari dipotong 1x gaji harian (100rb).
   assert.equal(p.potonganSakit, 10 * 100000);
 });
+
+test('tarif lembur pagi dan siang dipisah dari pengaturan gaji', async (t) => {
+  const s = await startServer();
+  t.after(s.stop);
+  s.addEmployee('Fajar', '0816', '2025-01-01');
+  const c = s.read('config.json');
+  c.tarifLemburPagiPerJam = 20000;
+  c.tarifLemburSiangPerJam = 30000;
+  s.write('config.json', c);
+  // Shift 08:00-16:00: datang 06:00 (lembur pagi 2 jam), pulang 18:00 (lembur siang 2 jam)
+  s.write('records.json', [
+    rec('Fajar', 'masuk', '2026-10-05', '06:00'),
+    rec('Fajar', 'keluar', '2026-10-05', '18:00'),
+  ]);
+  const { p } = await s.payrollOf('Fajar');
+  assert.equal(p.lemburAwalJam, 2);
+  assert.equal(p.lemburAkhirJam, 2);
+  assert.equal(p.lemburAwalRp, 2 * 20000);
+  assert.equal(p.lemburAkhirRp, 2 * 30000);
+});
