@@ -687,8 +687,6 @@
             <div class="field"><label>Pengali Potongan OFF (× gaji harian)</label><input type="number" id="cfgPengaliOff" /></div>
             <div class="field"><label>Toleransi Terlambat (menit)</label><input type="number" id="cfgToleransi" /></div>
             <div class="field"><label>Maks. Terlambat untuk Kerajinan (kali)</label><input type="number" id="cfgMaksTerlambat" /></div>
-            <div class="field"><label>Tarif Lembur Pagi / Jam (Rp, kosong = upah lembur karyawan)</label><input type="number" id="cfgTarifLemburPagi" /></div>
-            <div class="field"><label>Tarif Lembur Siang / Jam (Rp, kosong = upah lembur karyawan)</label><input type="number" id="cfgTarifLemburSiang" /></div>
           </div>
           <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:6px">
             <span id="saveCfgGajiMsg" style="font-size:13px;color:var(--green)"></span>
@@ -2884,8 +2882,6 @@ async function loadConfig() {
   renderOwnerPwState(!!cfg.ownerPasswordSet);
 
   document.getElementById('cfgUangMakan').value = cfg.uangMakanPerHari ?? 7000;
-  document.getElementById('cfgTarifLemburPagi').value = cfg.tarifLemburPagiPerJam || '';
-  document.getElementById('cfgTarifLemburSiang').value = cfg.tarifLemburSiangPerJam || '';
   document.getElementById('cfgUangTransport').value = cfg.uangTransportPerHari ?? 5000;
   document.getElementById('cfgJatahOff').value = cfg.jatahOffPerPeriode ?? 5;
   document.getElementById('cfgPengaliOff').value = cfg.pengaliPotonganOff ?? 2;
@@ -3332,8 +3328,6 @@ document.getElementById('saveCfgGajiBtn').addEventListener('click', async () => 
     pengaliPotonganOff: Number(document.getElementById('cfgPengaliOff').value) || 0,
     toleransiTerlambatMenit: Number(document.getElementById('cfgToleransi').value) || 0,
     maksTerlambatUntukKerajinan: Number(document.getElementById('cfgMaksTerlambat').value) || 0,
-    tarifLemburPagiPerJam: Number(document.getElementById('cfgTarifLemburPagi').value) || 0,
-    tarifLemburSiangPerJam: Number(document.getElementById('cfgTarifLemburSiang').value) || 0,
   };
   const res = await fetch('/api/config', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body),

@@ -81,8 +81,6 @@ ensureFile(CONFIG_FILE, {
   reportEmail: "f.yazid27@gmail.com",
   // ---- Pengaturan perhitungan gaji ----
   uangMakanPerHari: 7000, // per hari masuk
-  tarifLemburPagiPerJam: 0, // 0 = pakai upah lembur/jam karyawan
-  tarifLemburSiangPerJam: 0, // 0 = pakai upah lembur/jam karyawan
   uangTransportPerHari: 5000, // per hari masuk
   jatahOffPerPeriode: 5, // hari tidak hadir yang masih ditoleransi per periode gajian
   pengaliPotonganOff: 2, // OFF melebihi jatah dipotong (gaji harian x pengali ini)
@@ -813,11 +811,9 @@ function computePayrollSummary(records, config, from, to) {
     const lemburTambahanJam = e.jamTambahan;
 
     // Tarif global lembur pagi/siang (pengaturan gaji). Kalau 0, pakai upah lembur/jam karyawan.
-    // Prioritas: tarif karyawan -> tarif global -> upah lembur/jam karyawan.
-    const tarifAwalJam = Number(emp.tarifLemburPagiPerJam) > 0 ? Number(emp.tarifLemburPagiPerJam)
-      : Number(config.tarifLemburPagiPerJam) > 0 ? Number(config.tarifLemburPagiPerJam) : upahJam;
-    const tarifAkhirJam = Number(emp.tarifLemburSiangPerJam) > 0 ? Number(emp.tarifLemburSiangPerJam)
-      : Number(config.tarifLemburSiangPerJam) > 0 ? Number(config.tarifLemburSiangPerJam) : upahJam;
+    // Tarif lembur pagi/siang per karyawan (form karyawan). Kalau kosong, pakai upah lembur/jam karyawan.
+    const tarifAwalJam = Number(emp.tarifLemburPagiPerJam) > 0 ? Number(emp.tarifLemburPagiPerJam) : upahJam;
+    const tarifAkhirJam = Number(emp.tarifLemburSiangPerJam) > 0 ? Number(emp.tarifLemburSiangPerJam) : upahJam;
     const lemburAwalRp = Math.round(lemburAwalJam * tarifAwalJam);
     const lemburAkhirRp = Math.round(lemburAkhirJam * tarifAkhirJam);
     const lemburTambahanRp = Math.round(lemburTambahanJam * upahJam);
