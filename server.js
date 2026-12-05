@@ -813,8 +813,11 @@ function computePayrollSummary(records, config, from, to) {
     const lemburTambahanJam = e.jamTambahan;
 
     // Tarif global lembur pagi/siang (pengaturan gaji). Kalau 0, pakai upah lembur/jam karyawan.
-    const tarifAwalJam = Number(config.tarifLemburPagiPerJam) > 0 ? Number(config.tarifLemburPagiPerJam) : upahJam;
-    const tarifAkhirJam = Number(config.tarifLemburSiangPerJam) > 0 ? Number(config.tarifLemburSiangPerJam) : upahJam;
+    // Prioritas: tarif karyawan -> tarif global -> upah lembur/jam karyawan.
+    const tarifAwalJam = Number(emp.tarifLemburPagiPerJam) > 0 ? Number(emp.tarifLemburPagiPerJam)
+      : Number(config.tarifLemburPagiPerJam) > 0 ? Number(config.tarifLemburPagiPerJam) : upahJam;
+    const tarifAkhirJam = Number(emp.tarifLemburSiangPerJam) > 0 ? Number(emp.tarifLemburSiangPerJam)
+      : Number(config.tarifLemburSiangPerJam) > 0 ? Number(config.tarifLemburSiangPerJam) : upahJam;
     const lemburAwalRp = Math.round(lemburAwalJam * tarifAwalJam);
     const lemburAkhirRp = Math.round(lemburAkhirJam * tarifAkhirJam);
     const lemburTambahanRp = Math.round(lemburTambahanJam * upahJam);

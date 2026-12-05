@@ -353,3 +353,21 @@ test('tarif lembur pagi dan siang dipisah dari pengaturan gaji', async (t) => {
   assert.equal(p.lemburAwalRp, 2 * 20000);
   assert.equal(p.lemburAkhirRp, 2 * 30000);
 });
+
+test('tarif lembur per karyawan mengalahkan tarif global', async (t) => {
+  const s = await startServer();
+  t.after(s.stop);
+  s.addEmployee('Gita', '0817', '2025-01-01');
+  const c = s.read('config.json');
+  c.tarifLemburPagiPerJam = 20000;
+  c.tarifLemburSiangPerJam = 30000;
+  c.employees[0].tarifLemburPagiPerJam = 25000; // pagi khusus karyawan ini
+  s.write('config.json', c);
+  s.write('records.json', [
+    rec('Gita', 'masuk', '2026-10-05', '06:00'),
+    rec('Gita', 'keluar', '2026-10-05', '18:00'),
+  ]);
+  const { p } = await s.payrollOf('Gita');
+  assert.equal(p.lemburAwalRp, 2 * 25000, 'tarif pagi karyawan');
+  assert.equal(p.lemburAkhirRp, 2 * 30000, 'tarif siang global');
+});
