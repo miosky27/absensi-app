@@ -1587,7 +1587,15 @@ function reasonLabelAbsen(reason) {
           if (!byEmp[r.employee]) byEmp[r.employee] = {};
           byEmp[r.employee][r.type] = r;
         }
+        // Karyawan yang punya izin, cuti, atau sakit yang disetujui di tanggal ini tidak ditandai lupa absen.
+        const adaIzinCutiSakit = new Set(
+          readJSON(LEAVES_FILE)
+            .filter((l) => l.status === 'approved' && ['izin', 'cuti', 'sakit'].includes(l.type)
+              && l.startDate <= date && l.endDate >= date)
+            .map((l) => l.employee)
+        );
         for (const [name, g] of Object.entries(byEmp)) {
+          if (adaIzinCutiSakit.has(name)) continue;
           if (g.masuk && !g.keluar && date < todayKey) {
             const jadwalEmp = jadwalKerjaKaryawan(config, name);
             const jam = g.masuk.shiftEnd || (jadwalEmp && jadwalEmp.selesai) || null;
