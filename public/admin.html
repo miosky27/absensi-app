@@ -2176,12 +2176,7 @@ function showSlipDetail(p, from, to) {
       <tr>
         <td class="lbl">Gaji Pokok</td><td class="colon">:</td><td class="val">${formatRupiah(p.gajiPokok || 0)}</td>
         <td class="sp"></td>
-        <td class="lbl">Tidak Masuk <span class="sub">${p.offBerlebih}</span></td><td class="colon">:</td><td class="val">${formatRupiah(p.potonganOff)}</td>
-      </tr>
-      <tr>
-        <td colspan="3"></td>
-        <td class="sp"></td>
-        <td class="lbl">Sakit (lewat toleransi) <span class="sub">${p.sakitDiPotongHari || 0}</span></td><td class="colon">:</td><td class="val">${formatRupiah(p.potonganSakit || 0)}</td>
+        <td class="lbl">Tidak Masuk <span class="sub">${(p.offBerlebih || 0) + (p.sakitDiPotongHari || 0)}</span></td><td class="colon">:</td><td class="val">${formatRupiah((p.potonganOff || 0) + (p.potonganSakit || 0))}</td>
       </tr>
       <tr>
         <td class="lbl">Tunjangan Fungsional</td><td class="colon">:</td><td class="val">${formatRupiah(p.tunjanganFungsional || 0)}</td>
