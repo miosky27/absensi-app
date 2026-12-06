@@ -761,7 +761,8 @@ function computePayrollSummary(records, config, from, to) {
     // "Dapat Tunjangan Natura" (sama seperti pilihan uang makan).
     const tunjanganNatura = emp.dapatTunjanganNatura !== false ? Math.round(gajiPokok * 0.1) : 0;
     const gajiHarian = gajiPokok / 30;
-    const upahJam = Number(emp.upahLemburPerJam) > 0 ? Number(emp.upahLemburPerJam) : gajiPokok / 240;
+    // Upah per jam = gaji pokok / 240 (30 hari x 8 jam). Dipakai sebagai dasar lembur dan potongan per jam.
+    const upahJam = gajiPokok / 240;
 
     // Task #37: hari tidak masuk tanpa alasan yang jatuh SEBELUM tanggal masuk kerja karyawan
     // hanya kena potongan 1x upah harian (bukan pengaliPotonganOff / biasanya 2x), karena

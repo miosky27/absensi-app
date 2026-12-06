@@ -1024,7 +1024,6 @@
         <div class="field"><label>Jadwal Kerja: Jam Pulang</label><input type="time" id="empFJadwalSelesai" /></div>
         <div class="field"><label>Status</label><select id="empFStatus"><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option></select></div>
         <div class="field"><label>Gaji Pokok (Rp)</label><input type="number" id="empFGajiPokok" /></div>
-        <div class="field"><label>Upah Lembur/Jam (Rp)</label><input type="number" id="empFUpahLembur" placeholder="Kosongkan = Gaji Pokok ÷ 240" /></div>
         <div class="field"><label>Upah Lembur Pagi/Jam (Rp)</label><input type="number" id="empFTarifPagi" placeholder="Kosongkan = Gaji Pokok ÷ 240" /></div>
         <div class="field"><label>Upah Lembur Siang/Jam (Rp)</label><input type="number" id="empFTarifSiangLanjut" placeholder="Kosongkan = Gaji Pokok ÷ 240" /></div>
         <div class="field"><label>Tunjangan Fungsional (Rp)</label><input type="number" id="empFTunjanganFungsional" /></div>
@@ -3126,7 +3125,6 @@ function openEmpModal(idx) {
   document.getElementById('empFJadwalMulai').value = emp.jadwalMulai || '';
   document.getElementById('empFJadwalSelesai').value = emp.jadwalSelesai || '';
   document.getElementById('empFGajiPokok').value = emp.gajiPokok || '';
-  document.getElementById('empFUpahLembur').value = emp.upahLemburPerJam || '';
   document.getElementById('empFTarifPagi').value = emp.tarifLemburPagiPerJam || '';
   document.getElementById('empFTarifSiangLanjut').value = emp.tarifLemburSiangLanjutPerJam || '';
   document.getElementById('empFTunjanganFungsional').value = emp.tunjanganFungsional || '';
@@ -3178,7 +3176,6 @@ document.getElementById('empModalSaveBtn').addEventListener('click', async () =>
     jadwalMulai: document.getElementById('empFJadwalMulai').value,
     jadwalSelesai: document.getElementById('empFJadwalSelesai').value,
     gajiPokok: Number(document.getElementById('empFGajiPokok').value) || 0,
-    upahLemburPerJam: Number(document.getElementById('empFUpahLembur').value) || 0,
     tarifLemburPagiPerJam: Number(document.getElementById('empFTarifPagi').value) || 0,
     tarifLemburSiangLanjutPerJam: Number(document.getElementById('empFTarifSiangLanjut').value) || 0,
     tunjanganFungsional: Number(document.getElementById('empFTunjanganFungsional').value) || 0,

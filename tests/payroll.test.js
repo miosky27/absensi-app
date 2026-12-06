@@ -354,20 +354,18 @@ test('tarif lembur pagi per karyawan, siang 2 jam pertama pakai upah per jam', a
   assert.equal(p.lemburAkhirRp, 2 * 12500);
 });
 
-test('tarif lembur kosong: pakai upah lembur/jam karyawan', async (t) => {
+test('tarif lembur kosong: pakai gaji pokok / 240', async (t) => {
   const s = await startServer();
   t.after(s.stop);
   s.addEmployee('Gita', '0817', '2025-01-01');
-  const c = s.read('config.json');
-  c.employees[0].upahLemburPerJam = 15000;
-  s.write('config.json', c);
   s.write('records.json', [
     rec('Gita', 'masuk', '2026-10-05', '06:00'),
     rec('Gita', 'keluar', '2026-10-05', '18:00'),
   ]);
   const { p } = await s.payrollOf('Gita');
-  assert.equal(p.lemburAwalRp, 2 * 15000);
-  assert.equal(p.lemburAkhirRp, 2 * 15000);
+  // gaji pokok 3jt / 240 = 12.500 per jam
+  assert.equal(p.lemburAwalRp, 2 * 12500);
+  assert.equal(p.lemburAkhirRp, 2 * 12500);
 });
 
 test('lembur siang: 2 jam pertama upah per jam, jam berikutnya tarif lanjutan', async (t) => {
