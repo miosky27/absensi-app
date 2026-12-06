@@ -401,3 +401,19 @@ test('lembur siang: tarif lanjutan kosong pakai upah per jam', async (t) => {
   const { p } = await s.payrollOf('Irfan');
   assert.equal(p.lemburAkhirRp, 5 * 12500);
 });
+
+test('lembur tambahan memakai upah lembur siang', async (t) => {
+  const s = await startServer();
+  t.after(s.stop);
+  s.addEmployee('Kiki', '0820', '2025-01-01');
+  const c = s.read('config.json');
+  c.employees[0].tarifLemburSiangLanjutPerJam = 40000;
+  s.write('config.json', c);
+  s.write('records.json', [
+    rec('Kiki', 'lembur_masuk', '2026-10-05', '06:00', { shiftStart: null, shiftEnd: null }),
+    rec('Kiki', 'lembur_keluar', '2026-10-05', '08:00', { shiftStart: null, shiftEnd: null }),
+  ]);
+  const { p } = await s.payrollOf('Kiki');
+  assert.equal(p.lemburTambahanJam, 2);
+  assert.equal(p.lemburTambahanRp, 2 * 40000);
+});

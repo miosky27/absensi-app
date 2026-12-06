@@ -822,7 +822,8 @@ function computePayrollSummary(records, config, from, to) {
     const tarifAkhirLanjutJam = Number(emp.tarifLemburSiangLanjutPerJam) > 0 ? Number(emp.tarifLemburSiangLanjutPerJam) : upahJam;
     const lemburAkhirRp = Math.round((e.jamAkhirHarian || []).reduce((sum, j) =>
       sum + Math.min(j, 2) * upahJam + Math.max(0, j - 2) * tarifAkhirLanjutJam, 0));
-    const lemburTambahanRp = Math.round(lemburTambahanJam * upahJam);
+    // Lembur tambahan pakai upah lembur siang (fallback upah per jam karyawan).
+    const lemburTambahanRp = Math.round(lemburTambahanJam * tarifAkhirLanjutJam);
     const totalPendapatan = gajiPokok + tunjanganFungsional + tunjanganNatura + uangMakan + lemburAwalRp + lemburAkhirRp + lemburTambahanRp;
 
     // Kerajinan = 10% dari total pendapatan, hanya untuk karyawan yang dicentang "Dapat Kerajinan"
