@@ -816,13 +816,12 @@ function computePayrollSummary(records, config, from, to) {
     // Tarif global lembur pagi/siang (pengaturan gaji). Kalau 0, pakai upah lembur/jam karyawan.
     // Tarif lembur pagi/siang per karyawan (form karyawan). Kalau kosong, pakai upah lembur/jam karyawan.
     const tarifAwalJam = Number(emp.tarifLemburPagiPerJam) > 0 ? Number(emp.tarifLemburPagiPerJam) : upahJam;
-    const tarifAkhirJam = Number(emp.tarifLemburSiangPerJam) > 0 ? Number(emp.tarifLemburSiangPerJam) : upahJam;
     const lemburAwalRp = Math.round(lemburAwalJam * tarifAwalJam);
-    // Lembur siang per hari: 2 jam pertama pakai tarif siang, jam berikutnya pakai tarif lanjutan
-    // (kalau kosong, pakai tarif siang juga).
-    const tarifAkhirLanjutJam = Number(emp.tarifLemburSiangLanjutPerJam) > 0 ? Number(emp.tarifLemburSiangLanjutPerJam) : tarifAkhirJam;
+    // Lembur siang per hari: 2 jam pertama pakai upah per jam karyawan, jam berikutnya pakai
+    // tarif lanjutan (kalau kosong, pakai upah per jam karyawan juga).
+    const tarifAkhirLanjutJam = Number(emp.tarifLemburSiangLanjutPerJam) > 0 ? Number(emp.tarifLemburSiangLanjutPerJam) : upahJam;
     const lemburAkhirRp = Math.round((e.jamAkhirHarian || []).reduce((sum, j) =>
-      sum + Math.min(j, 2) * tarifAkhirJam + Math.max(0, j - 2) * tarifAkhirLanjutJam, 0));
+      sum + Math.min(j, 2) * upahJam + Math.max(0, j - 2) * tarifAkhirLanjutJam, 0));
     const lemburTambahanRp = Math.round(lemburTambahanJam * upahJam);
     const totalPendapatan = gajiPokok + tunjanganFungsional + tunjanganNatura + uangMakan + lemburAwalRp + lemburAkhirRp + lemburTambahanRp;
 

@@ -334,13 +334,12 @@ test('sakit tumpang tindih: status surat dokter ikut data yang paling baru', asy
   assert.equal(p.potonganSakit, 10 * 100000);
 });
 
-test('tarif lembur pagi dan siang per karyawan dipisah', async (t) => {
+test('tarif lembur pagi per karyawan, siang 2 jam pertama pakai upah per jam', async (t) => {
   const s = await startServer();
   t.after(s.stop);
   s.addEmployee('Fajar', '0816', '2025-01-01');
   const c = s.read('config.json');
   c.employees[0].tarifLemburPagiPerJam = 20000;
-  c.employees[0].tarifLemburSiangPerJam = 30000;
   s.write('config.json', c);
   // Shift 08:00-16:00: datang 06:00 (lembur pagi 2 jam), pulang 18:00 (lembur siang 2 jam)
   s.write('records.json', [
@@ -351,7 +350,8 @@ test('tarif lembur pagi dan siang per karyawan dipisah', async (t) => {
   assert.equal(p.lemburAwalJam, 2);
   assert.equal(p.lemburAkhirJam, 2);
   assert.equal(p.lemburAwalRp, 2 * 20000);
-  assert.equal(p.lemburAkhirRp, 2 * 30000);
+  // lembur siang 2 jam pertama = upah per jam karyawan (3jt / 240 = 12.500)
+  assert.equal(p.lemburAkhirRp, 2 * 12500);
 });
 
 test('tarif lembur kosong: pakai upah lembur/jam karyawan', async (t) => {
@@ -370,12 +370,11 @@ test('tarif lembur kosong: pakai upah lembur/jam karyawan', async (t) => {
   assert.equal(p.lemburAkhirRp, 2 * 15000);
 });
 
-test('lembur siang: 2 jam pertama tarif siang, jam berikutnya tarif lanjutan', async (t) => {
+test('lembur siang: 2 jam pertama upah per jam, jam berikutnya tarif lanjutan', async (t) => {
   const s = await startServer();
   t.after(s.stop);
   s.addEmployee('Hana', '0818', '2025-01-01');
   const c = s.read('config.json');
-  c.employees[0].tarifLemburSiangPerJam = 30000;
   c.employees[0].tarifLemburSiangLanjutPerJam = 40000;
   s.write('config.json', c);
   // Shift 08:00-16:00, pulang 21:00 -> lembur siang 5 jam: 2 jam x 30rb + 3 jam x 40rb
@@ -385,20 +384,20 @@ test('lembur siang: 2 jam pertama tarif siang, jam berikutnya tarif lanjutan', a
   ]);
   const { p } = await s.payrollOf('Hana');
   assert.equal(p.lemburAkhirJam, 5);
-  assert.equal(p.lemburAkhirRp, 2 * 30000 + 3 * 40000);
+  // upah per jam = gaji pokok 3jt / 240 = 12.500
+  assert.equal(p.lemburAkhirRp, 2 * 12500 + 3 * 40000);
 });
 
-test('lembur siang: tarif lanjutan kosong pakai tarif siang', async (t) => {
+test('lembur siang: tarif lanjutan kosong pakai upah per jam', async (t) => {
   const s = await startServer();
   t.after(s.stop);
   s.addEmployee('Irfan', '0819', '2025-01-01');
   const c = s.read('config.json');
-  c.employees[0].tarifLemburSiangPerJam = 30000;
   s.write('config.json', c);
   s.write('records.json', [
     rec('Irfan', 'masuk', '2026-10-05', '08:00'),
     rec('Irfan', 'keluar', '2026-10-05', '21:00'),
   ]);
   const { p } = await s.payrollOf('Irfan');
-  assert.equal(p.lemburAkhirRp, 5 * 30000);
+  assert.equal(p.lemburAkhirRp, 5 * 12500);
 });
