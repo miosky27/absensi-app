@@ -713,6 +713,9 @@ function computePayrollSummary(records, config, from, to) {
     e.pulangCepatMenit += d.pulangCepatMenit;
     e.jamAwal += roundJamBertingkat(d.lemburAwalMenit);
     e.jamAkhir += roundJamBertingkat(d.lemburAkhirMenit);
+    // Jam lembur siang per hari: dipakai untuk aturan 2 jam pertama vs jam berikutnya.
+    if (!e.jamAkhirHarian) e.jamAkhirHarian = [];
+    e.jamAkhirHarian.push(roundJamBertingkat(d.lemburAkhirMenit));
     e.jamPulangCepat += roundJamBertingkat(d.pulangCepatMenit);
     // Task #36: terlambat tidak dihitung sama sekali kalau H-1 karyawan kerja >= 12 jam.
     const prevKey = employee + '|' + shiftDateKey(dateKey, -1);
@@ -815,7 +818,11 @@ function computePayrollSummary(records, config, from, to) {
     const tarifAwalJam = Number(emp.tarifLemburPagiPerJam) > 0 ? Number(emp.tarifLemburPagiPerJam) : upahJam;
     const tarifAkhirJam = Number(emp.tarifLemburSiangPerJam) > 0 ? Number(emp.tarifLemburSiangPerJam) : upahJam;
     const lemburAwalRp = Math.round(lemburAwalJam * tarifAwalJam);
-    const lemburAkhirRp = Math.round(lemburAkhirJam * tarifAkhirJam);
+    // Lembur siang per hari: 2 jam pertama pakai tarif siang, jam berikutnya pakai tarif lanjutan
+    // (kalau kosong, pakai tarif siang juga).
+    const tarifAkhirLanjutJam = Number(emp.tarifLemburSiangLanjutPerJam) > 0 ? Number(emp.tarifLemburSiangLanjutPerJam) : tarifAkhirJam;
+    const lemburAkhirRp = Math.round((e.jamAkhirHarian || []).reduce((sum, j) =>
+      sum + Math.min(j, 2) * tarifAkhirJam + Math.max(0, j - 2) * tarifAkhirLanjutJam, 0));
     const lemburTambahanRp = Math.round(lemburTambahanJam * upahJam);
     const totalPendapatan = gajiPokok + tunjanganFungsional + tunjanganNatura + uangMakan + lemburAwalRp + lemburAkhirRp + lemburTambahanRp;
 

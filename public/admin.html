@@ -1026,7 +1026,8 @@
         <div class="field"><label>Gaji Pokok (Rp)</label><input type="number" id="empFGajiPokok" /></div>
         <div class="field"><label>Upah Lembur/Jam (Rp)</label><input type="number" id="empFUpahLembur" placeholder="Kosongkan = Gaji Pokok ÷ 240" /></div>
         <div class="field"><label>Tarif Lembur Pagi/Jam (Rp)</label><input type="number" id="empFTarifPagi" placeholder="Kosongkan = tarif global" /></div>
-        <div class="field"><label>Tarif Lembur Siang/Jam (Rp)</label><input type="number" id="empFTarifSiang" placeholder="Kosongkan = tarif global" /></div>
+        <div class="field"><label>Tarif Lembur Siang/Jam, 2 Jam Pertama (Rp)</label><input type="number" id="empFTarifSiang" placeholder="Kosongkan = upah lembur/jam" /></div>
+        <div class="field"><label>Tarif Lembur Siang/Jam, Jam Berikutnya (Rp)</label><input type="number" id="empFTarifSiangLanjut" placeholder="Kosongkan = sama dengan 2 jam pertama" /></div>
         <div class="field"><label>Tunjangan Fungsional (Rp)</label><input type="number" id="empFTunjanganFungsional" /></div>
         <div class="field"><label>Tunjangan Natura (otomatis 10% gaji pokok)</label><input type="number" id="empFTunjanganNatura" readonly tabindex="-1" style="background:#f6f1eb;color:var(--muted)" /></div>
         <div style="display:flex;gap:28px;flex-wrap:wrap;grid-column:1 / -1">
@@ -3129,6 +3130,7 @@ function openEmpModal(idx) {
   document.getElementById('empFUpahLembur').value = emp.upahLemburPerJam || '';
   document.getElementById('empFTarifPagi').value = emp.tarifLemburPagiPerJam || '';
   document.getElementById('empFTarifSiang').value = emp.tarifLemburSiangPerJam || '';
+  document.getElementById('empFTarifSiangLanjut').value = emp.tarifLemburSiangLanjutPerJam || '';
   document.getElementById('empFTunjanganFungsional').value = emp.tunjanganFungsional || '';
   document.getElementById('empFDapatNatura').checked = emp.dapatTunjanganNatura !== false;
   document.getElementById('empFDapatKerajinan').checked = emp.dapatKerajinan !== false;
@@ -3181,6 +3183,7 @@ document.getElementById('empModalSaveBtn').addEventListener('click', async () =>
     upahLemburPerJam: Number(document.getElementById('empFUpahLembur').value) || 0,
     tarifLemburPagiPerJam: Number(document.getElementById('empFTarifPagi').value) || 0,
     tarifLemburSiangPerJam: Number(document.getElementById('empFTarifSiang').value) || 0,
+    tarifLemburSiangLanjutPerJam: Number(document.getElementById('empFTarifSiangLanjut').value) || 0,
     tunjanganFungsional: Number(document.getElementById('empFTunjanganFungsional').value) || 0,
     dapatTunjanganNatura: document.getElementById('empFDapatNatura').checked,
     dapatKerajinan: document.getElementById('empFDapatKerajinan').checked,
