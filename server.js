@@ -28,6 +28,7 @@ ensureFile(JADWAL_FILE, {});
 const PAYROLL_LOCKS_FILE = path.join(DATA_DIR, 'payroll_locks.json'); // periode gaji yang sudah dikunci + hasil hitungannya
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const KEUANGAN_FILE = path.join(DATA_DIR, 'keuangan.json'); // modul Keuangan: akun kas + transaksi
+const HPP_FILE = path.join(DATA_DIR, 'hpp.json'); // modul HPP: bahan baku + resep & kalkulasi HPP produk
 const FAILED_ATTEMPTS_FILE = path.join(DATA_DIR, 'failed_attempts.json'); // percobaan absen yang gagal (ditolak server atau GPS/kamera di HP) // sesi login admin (hash token + masa berlaku)
 
 const PORT = process.env.PORT || 3000;
@@ -49,6 +50,7 @@ ensureFile(FAILED_ATTEMPTS_FILE, []);
 ensureFile(PAYROLL_LOCKS_FILE, []);
 ensureFile(SESSIONS_FILE, []);
 ensureFile(KEUANGAN_FILE, { mulai: null, akun: [], trx: [] });
+ensureFile(HPP_FILE, { bahan: [], produk: [] });
 ensureFile(CONFIG_FILE, {
   // Beberapa lokasi kantor/cabang, masing-masing punya daftar shift sendiri.
   // Karyawan memilih sendiri shift yang mereka jalani saat absen masuk.
@@ -977,6 +979,7 @@ function hashPassword(pw) {
 
 const { buildXlsx, tulisZipStream, XLSX_STYLE } = require('./lib/xlsx-write');
 const keu = require('./lib/keuangan');
+const hpp = require('./lib/hpp');
 
 // Kunci laporan: diturunkan dari password admin, supaya tidak perlu disimpan
 // terpisah. Otomatis berubah kalau password admin diganti.
@@ -3192,6 +3195,58 @@ function reasonLabelAbsen(reason) {
         if (t.batal) return sendJSON(res, 400, { error: 'Transaksi sudah dibatalkan.' });
         Object.assign(t, { batal: true, alasanBatal: alasan, dibatalkan: new Date().toISOString() });
         writeJSON(KEUANGAN_FILE, data);
+        return sendJSON(res, 200, { ok: true });
+      }
+      return sendJSON(res, 404, { error: 'Not found' });
+    }
+
+    // ---- HPP: bahan baku, resep & kalkulasi harga pokok produksi (lib/hpp.js) ----
+    if (pathName.startsWith('/api/hpp')) {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const data = readJSON(HPP_FILE);
+      const bacaBody = async () => JSON.parse((await readBody(req, 128 * 1024)).toString('utf8') || '{}');
+
+      if (pathName === '/api/hpp' && req.method === 'GET') {
+        const produkDenganHpp = data.produk.map((p) => Object.assign({ aktif: p.aktif !== false }, p, { hpp: hpp.hitungHpp(data, p) }));
+        return sendJSON(res, 200, { bahan: data.bahan, produk: produkDenganHpp });
+      }
+      if (pathName === '/api/hpp/export' && req.method === 'GET') {
+        const format = url.searchParams.get('format') === 'csv' ? 'csv' : 'xlsx';
+        const sheets = hpp.tabelExport(data, { bold: XLSX_STYLE.BOLD, header: XLSX_STYLE.BOLD_UNDERLINE, total: XLSX_STYLE.BOLD_TOPBORDER });
+        const nama = `hpp-erlys-hub-${dateKeyJakarta(new Date().toISOString())}`;
+        if (format === 'csv') {
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nama}.csv"` });
+          return res.end(hpp.keCsv(sheets));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nama}.xlsx"` });
+        return res.end(buildXlsx(sheets));
+      }
+      if (pathName === '/api/hpp/bahan' && req.method === 'POST') {
+        const body = await bacaBody();
+        let b;
+        try { b = hpp.buatBahan(data, body); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        writeJSON(HPP_FILE, data);
+        return sendJSON(res, 200, { ok: true, bahan: b });
+      }
+      const mBahanAktif = pathName.match(/^\/api\/hpp\/bahan\/([\w-]+)\/aktif$/);
+      if (mBahanAktif && req.method === 'POST') {
+        const body = await bacaBody();
+        try { hpp.setAktifBahan(data, mBahanAktif[1], !!body.aktif); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        writeJSON(HPP_FILE, data);
+        return sendJSON(res, 200, { ok: true });
+      }
+      if (pathName === '/api/hpp/produk' && req.method === 'POST') {
+        const body = await bacaBody();
+        let p;
+        try { p = hpp.buatProduk(data, body); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        writeJSON(HPP_FILE, data);
+        return sendJSON(res, 200, { ok: true, produk: Object.assign({}, p, { hpp: hpp.hitungHpp(data, p) }) });
+      }
+      const mProdukAktif = pathName.match(/^\/api\/hpp\/produk\/([\w-]+)\/aktif$/);
+      if (mProdukAktif && req.method === 'POST') {
+        const body = await bacaBody();
+        try { hpp.setAktifProduk(data, mProdukAktif[1], !!body.aktif); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        writeJSON(HPP_FILE, data);
         return sendJSON(res, 200, { ok: true });
       }
       return sendJSON(res, 404, { error: 'Not found' });

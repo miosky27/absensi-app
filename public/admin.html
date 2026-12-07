@@ -394,6 +394,11 @@
     #page-keuangan .keu-akun-grid { grid-template-columns:repeat(2, minmax(0,1fr)); }
     #page-keuangan .keu-akun b { font-size:16px; }
   }
+  .hpp-rows { display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+  .hpp-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto; gap:8px; align-items:center; }
+  .hpp-row select, .hpp-row input { margin:0; }
+  .hpp-row .btn.small { padding:6px 10px; }
+  .detail-row.strong span { font-weight:800; }
 </style>
 
 </head>
@@ -409,6 +414,7 @@
     <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-cash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></symbol>
     <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a1 1 0 0 1 1 1v3"/><path d="M3 6v12a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3"/><path d="M21 12h-4a2 2 0 0 0 0 4h4z"/></symbol>
+    <symbol id="i-hpp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h6l-1 3h-4l-1-3Z"/><path d="M8 5.5c-3 1.3-5 4.3-5 8a9 9 0 0 0 18 0c0-3.7-2-6.7-5-8"/><path d="M12 10v5M9.5 12.2h5"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></symbol>
@@ -457,6 +463,7 @@
       <div class="sidebar-logo"><img src="/logo-white.png" alt="Erly's Cake & Bakery" /></div>
       <div class="side-item active" data-page="dashboard"><svg class="ic"><use href="#i-dashboard"/></svg><span>Dashboard</span></div>
       <div class="side-item desktop-only" data-page="keuangan"><svg class="ic"><use href="#i-wallet"/></svg><span>Keuangan</span><span class="side-badge" id="sideBadgeKeu"></span></div>
+      <div class="side-item desktop-only" data-page="hpp"><svg class="ic"><use href="#i-hpp"/></svg><span>HPP / Resep</span></div>
       <div class="side-item" data-page="pegawai"><svg class="ic"><use href="#i-users"/></svg><span>Karyawan</span></div>
       <div class="side-item desktop-only" data-page="ijincuti"><svg class="ic"><use href="#i-calendar"/></svg><span>Izin / Cuti</span><span class="side-badge" id="sideBadgeLeave"></span></div>
       <div class="side-item" data-page="gaji" data-mobile-order="4"><svg class="ic"><use href="#i-card"/></svg><span>Gaji</span></div>
@@ -819,6 +826,18 @@
         <div id="keuBody"><div class="empty">Memuat…</div></div>
       </div>
 
+      <div id="page-hpp" class="page" style="display:none">
+        <div class="page-head">
+          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">HPP / Resep</h2><div class="page-sub">Bahan baku, resep, dan kalkulasi harga pokok produksi</div></div></div>
+          <div class="page-head-actions"><button class="btn secondary" type="button" data-hpp-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button><button class="btn secondary" type="button" data-hpp-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button></div>
+        </div>
+        <div class="seg" id="hppTabs">
+          <div class="tab active" data-hpptab="produk">Produk & Resep</div>
+          <div class="tab" data-hpptab="bahan">Bahan Baku</div>
+        </div>
+        <div id="hppBody"><div class="empty">Memuat…</div></div>
+      </div>
+
       <div id="page-kasbon" class="page" style="display:none">
         <div class="page-head">
           <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Kasbon</h2><div class="page-sub" id="kasbonSubtitle"></div></div></div>
@@ -917,6 +936,7 @@
         <div class="page-head"><div><h2 class="page-title">Lainnya</h2></div></div>
         <div class="lainnya-hero"><div class="avatar">AD</div><div><div class="strong">Admin</div><div style="font-size:12px;color:#e5d3e1">Erly's Cake &amp; Bakery</div></div></div>
         <div class="lainnya-item" data-goto="keuangan"><span class="ic-box"><svg class="ic"><use href="#i-wallet"/></svg></span>Keuangan<span class="badge pending" id="lainnyaKeuBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
+        <div class="lainnya-item" data-goto="hpp"><span class="ic-box"><svg class="ic"><use href="#i-hpp"/></svg></span>HPP / Resep<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="ijincuti"><span class="ic-box"><svg class="ic"><use href="#i-calendar"/></svg></span>Izin / Cuti<span class="badge pending" id="lainnyaLeaveBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="kasbon"><span class="ic-box"><svg class="ic"><use href="#i-cash"/></svg></span>Kasbon<span class="badge pending" id="lainnyaKasbonBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="jadwal"><span class="ic-box"><svg class="ic"><use href="#i-calendar"/></svg></span>Jadwal Kerja<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
@@ -932,6 +952,14 @@
     <div class="modal-head"><h3 id="keuModalTitle"></h3><button class="modal-close" type="button" data-keu-close aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div class="modal-body" id="keuModalBody"></div>
     <div class="modal-foot"><div class="right"><span class="modal-msg" id="keuModalMsg"></span><button class="btn secondary" type="button" data-keu-close>Batal</button><button class="btn" type="button" id="keuModalOk">Simpan</button></div></div>
+  </div>
+</div>
+
+<div id="hppOverlay" class="modal-overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="hppModalTitle">
+    <div class="modal-head"><h3 id="hppModalTitle"></h3><button class="modal-close" type="button" data-hpp-close aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body" id="hppModalBody"></div>
+    <div class="modal-foot"><div class="right"><span class="modal-msg" id="hppModalMsg"></span><button class="btn secondary" type="button" data-hpp-close>Batal</button><button class="btn" type="button" id="hppModalOk">Simpan</button></div></div>
   </div>
 </div>
 
@@ -1521,11 +1549,11 @@ document.getElementById('jadwalShareConfirm').addEventListener('click', async ()
 });
 
 // ---- Navigasi sidebar / bottom nav ----
-const PAGES = ['dashboard','keuangan','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting','lainnya'];
+const PAGES = ['dashboard','keuangan','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting','lainnya'];
 function goPage(page) {
   document.querySelectorAll('.side-item[data-page]').forEach((t) => t.classList.toggle('active', t.dataset.page === page));
   // Halaman yang di HP ada di menu Lainnya: tandai juga item Lainnya di bottom nav.
-  if (['keuangan', 'ijincuti', 'kasbon', 'jadwal', 'setting'].includes(page)) document.querySelector('.side-item[data-page="lainnya"]').classList.add('active');
+  if (['keuangan', 'hpp', 'ijincuti', 'kasbon', 'jadwal', 'setting'].includes(page)) document.querySelector('.side-item[data-page="lainnya"]').classList.add('active');
   PAGES.forEach((name) => { document.getElementById('page-' + name).style.display = (name === page) ? 'block' : 'none'; });
   document.body.classList.toggle('on-dashboard', page === 'dashboard');
   window.scrollTo(0, 0);
@@ -1535,6 +1563,7 @@ function goPage(page) {
   if (page === 'jadwal') loadJadwal();
   if (page === 'gaji') loadGaji();
   if (page === 'keuangan') loadKeuangan();
+  if (page === 'hpp') loadHpp();
   if (page === 'dashboard' && typeof keuBadgeRefresh === 'function') keuBadgeRefresh();
 }
 document.querySelectorAll('.side-item[data-page]').forEach((item) => {
@@ -3636,6 +3665,240 @@ document.getElementById('page-keuangan').addEventListener('click', async (e) => 
 });
 function keuBadgeRefresh() { if (!token) return; keuApi('/api/keuangan').then((d) => { KEU.data = d; keuBadge(); }).catch(() => {}); }
 keuBadgeRefresh();
+
+// ==================== HPP / Resep ====================
+const HPP = { data: null, tab: 'produk' };
+let hppFormState = null;
+
+async function hppApi(pathName, opts = {}) {
+  const res = await fetch(pathName, { method: opts.method || 'GET', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Gagal memproses permintaan.');
+  return data;
+}
+
+async function loadHpp() {
+  try { HPP.data = await hppApi('/api/hpp'); } catch (e) { document.getElementById('hppBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; return; }
+  hppRender();
+}
+
+const HPP_VIEW = {};
+HPP_VIEW.bahan = () => {
+  const list = HPP.data.bahan;
+  return `<div class="card"><div class="card-head"><h3 class="card-title">Bahan Baku</h3><button class="btn small" type="button" data-hpp-act="bahan"><svg class="ic"><use href="#i-plus"/></svg>Tambah bahan</button></div>
+    <table class="rtable"><thead><tr><th>Nama</th><th>Satuan</th><th class="num">Harga per Satuan</th><th>Status</th><th class="num">Aksi</th></tr></thead><tbody>
+    ${list.map((b) => { const statusBadge = b.aktif === false ? '<span class="badge muted">Nonaktif</span>' : '<span class="badge hadir">Aktif</span>'; return `<tr${b.aktif === false ? ' style="opacity:.55"' : ''}><td class="strong">${esc(b.nama)}</td><td>${esc(b.satuan)}</td><td class="num">${keuRp(b.harga)}</td><td>${statusBadge}</td>
+    <td class="num"><button class="btn secondary small" type="button" data-hpp-act="bahan" data-id="${esc(b.id)}">Ubah</button> <button class="btn secondary small" type="button" data-hpp-act="bahan-aktif" data-id="${esc(b.id)}" data-aktif="${b.aktif === false ? '1' : '0'}">${b.aktif === false ? 'Aktifkan' : 'Nonaktifkan'}</button></td>
+    <td class="m-card"><div class="rcard"><div class="rcard-top"><span class="strong">${esc(b.nama)}</span><div class="rcard-right"><div class="t">${keuRp(b.harga)}/${esc(b.satuan)}</div></div></div>
+      <div class="rcard-line">${statusBadge}</div>
+      <div class="rcard-actions"><button class="btn secondary" type="button" data-hpp-act="bahan" data-id="${esc(b.id)}">Ubah</button><button class="btn secondary" type="button" data-hpp-act="bahan-aktif" data-id="${esc(b.id)}" data-aktif="${b.aktif === false ? '1' : '0'}">${b.aktif === false ? 'Aktifkan' : 'Nonaktifkan'}</button></div></div></td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Belum ada bahan baku.</td><td class="m-card muted">Belum ada bahan baku.</td></tr>'}
+    </tbody></table><p class="hint" style="margin-top:12px">Harga per satuan dipakai sebagai harga tetap/rata-rata untuk hitung HPP. Update manual kalau harga beli berubah.</p></div>`;
+};
+HPP_VIEW.produk = () => {
+  const list = HPP.data.produk;
+  const row = (p) => {
+    const r = p.hpp, s = hpp_saranHarga(r.hppPerUnit, 40);
+    return `<tr${p.aktif === false ? ' style="opacity:.55"' : ''}><td class="strong">${esc(p.nama)}</td><td class="num">${r.porsiHasil}</td><td class="num">${r.bufferPersen}%</td><td class="num">${keuRp(r.hppPerUnit)}</td><td class="num">${keuRp(s.hargaJual)}</td><td class="num">${s.foodCostPersen}%</td>
+      <td class="num"><button class="btn secondary small" type="button" data-hpp-act="produk-detail" data-id="${esc(p.id)}">Detail</button></td>
+      <td class="m-card"><div class="rcard"><div class="rcard-top"><span class="strong">${esc(p.nama)}</span><div class="rcard-right"><div class="t">${keuRp(r.hppPerUnit)}/unit</div></div></div>
+        <div class="rcard-line">${r.porsiHasil} unit/batch · Buffer ${r.bufferPersen}% · Saran harga ${keuRp(s.hargaJual)} · Food cost ${s.foodCostPersen}%</div>
+        <div class="rcard-actions"><button class="btn secondary" type="button" data-hpp-act="produk-detail" data-id="${esc(p.id)}">Detail</button></div></div></td></tr>`;
+  };
+  return `<div class="card"><div class="card-head"><h3 class="card-title">Produk & Resep</h3><button class="btn small" type="button" data-hpp-act="produk"><svg class="ic"><use href="#i-plus"/></svg>Tambah produk</button></div>
+    <div class="table-wrap"><table class="rtable"><thead><tr><th>Produk</th><th class="num">Unit Hasil</th><th class="num">Buffer</th><th class="num">HPP/Unit</th><th class="num">Saran Harga (+40%)</th><th class="num">Food Cost %</th><th class="num">Aksi</th></tr></thead><tbody>
+    ${list.length ? list.map(row).join('') : '<tr><td colspan="7" class="muted">Belum ada produk. Tambah bahan baku dulu, baru buat resep produk.</td><td class="m-card muted">Belum ada produk. Tambah bahan baku dulu, baru buat resep produk.</td></tr>'}
+    </tbody></table></div></div>`;
+};
+
+function hppRender() {
+  document.querySelectorAll('#hppTabs .tab').forEach((t) => t.classList.toggle('active', t.dataset.hpptab === HPP.tab));
+  const body = document.getElementById('hppBody');
+  if (!HPP.data) { body.innerHTML = '<div class="empty">Memuat…</div>'; return; }
+  body.innerHTML = HPP_VIEW[HPP.tab]();
+}
+
+// ---- Modal ----
+let hppOnOk = null;
+function hppOpen(title, html, okLabel, onOk) {
+  document.getElementById('hppModalTitle').textContent = title;
+  document.getElementById('hppModalBody').innerHTML = html;
+  document.getElementById('hppModalMsg').textContent = '';
+  const ok = document.getElementById('hppModalOk');
+  ok.textContent = okLabel || 'Simpan'; ok.style.display = onOk ? '' : 'none'; ok.disabled = false;
+  hppOnOk = onOk;
+  document.getElementById('hppOverlay').style.display = 'flex';
+  const f = document.querySelector('#hppModalBody input, #hppModalBody select'); if (f) f.focus();
+}
+function hppClose() { document.getElementById('hppOverlay').style.display = 'none'; hppOnOk = null; }
+document.getElementById('hppModalOk').addEventListener('click', async () => {
+  if (!hppOnOk) return;
+  const ok = document.getElementById('hppModalOk'), msg = document.getElementById('hppModalMsg');
+  ok.disabled = true; msg.textContent = '';
+  try { await hppOnOk(); hppClose(); await loadHpp(); } catch (e) { msg.textContent = e.message; ok.disabled = false; }
+});
+document.getElementById('hppOverlay').addEventListener('click', (e) => { if (e.target.id === 'hppOverlay' || e.target.closest('[data-hpp-close]')) hppClose(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('hppOverlay').style.display === 'flex') hppClose(); });
+const hppVal = (id) => document.getElementById(id).value;
+
+function hppFormBahan(id) {
+  const b = id ? HPP.data.bahan.find((x) => x.id === id) : null;
+  hppOpen(id ? 'Ubah bahan baku' : 'Tambah bahan baku', `
+    <div class="field"><label for="hppBNama">Nama bahan</label><input id="hppBNama" value="${esc(b ? b.nama : '')}" placeholder="Contoh: Tepung Terigu"></div>
+    <div class="field"><label for="hppBSatuan">Satuan</label><input id="hppBSatuan" value="${esc(b ? b.satuan : '')}" placeholder="gram, ml, pcs"></div>
+    <div class="field"><label for="hppBHarga">Harga per satuan (Rp)</label><input id="hppBHarga" inputmode="numeric" value="${b && b.harga ? b.harga.toLocaleString('id-ID') : ''}" placeholder="0"></div>
+    <p class="hint">Dipakai sebagai harga tetap/rata-rata untuk hitung HPP. Update manual kalau harga beli berubah.</p>`, 'Simpan', async () => {
+    await hppApi('/api/hpp/bahan', { method: 'POST', body: { id: id || undefined, nama: hppVal('hppBNama'), satuan: hppVal('hppBSatuan'), harga: keuNum(hppVal('hppBHarga')) } });
+  });
+  keuFmtInput(document.getElementById('hppBHarga'));
+}
+
+// Replika ringkas lib/hpp.js (buffer dihitung lewat yield%, bukan sekadar dikali 1+buffer%)
+// supaya preview di form & ringkasan tabel langsung menghitung sendiri tanpa panggil server.
+function hpp_hitung(resep, bufferPersen, biayaLain, porsiHasil, bahanList) {
+  const totalMentah = resep.reduce((s, r) => { const b = bahanList.find((x) => x.id === r.bahanId); return s + (b ? (Number(r.jumlah) || 0) * b.harga : 0); }, 0);
+  const buf = Math.min(95, Math.max(0, Number(bufferPersen) || 0));
+  const yieldF = 1 - buf / 100;
+  const setelahBuffer = yieldF > 0 ? totalMentah / yieldF : totalMentah;
+  const porsi = Math.max(1, Number(porsiHasil) || 1);
+  const bahanPerUnit = setelahBuffer / porsi;
+  const lainPerUnit = (biayaLain || []).reduce((s, x) => s + (Number(x.jumlah) || 0), 0);
+  const hppPerUnit = bahanPerUnit + lainPerUnit;
+  return { totalMentah, buf, setelahBuffer, bahanPerUnit, lainPerUnit, hppPerUnit, hppPerBatch: hppPerUnit * porsi };
+}
+function hpp_saranHarga(hppPerUnit, markupPersen) {
+  const markup = Math.max(0, Number(markupPersen) || 0);
+  const hargaJual = Math.round(hppPerUnit * (1 + markup / 100));
+  const foodCostPersen = hargaJual > 0 ? Math.round((hppPerUnit / hargaJual) * 1000) / 10 : 0;
+  return { hargaJual, foodCostPersen, untungRupiah: Math.round(hargaJual - hppPerUnit) };
+}
+
+function hppBahanOptionsHtml(selectedId) {
+  return HPP.data.bahan.filter((b) => b.aktif !== false || b.id === selectedId)
+    .map((b) => `<option value="${esc(b.id)}"${selectedId === b.id ? ' selected' : ''}>${esc(b.nama)} (${esc(b.satuan)}) · ${keuRp(b.harga)}${b.aktif === false ? ' · nonaktif' : ''}</option>`).join('');
+}
+function hppResepRowHtml(r, i) {
+  return `<div class="hpp-row"><select class="hpp-r-bahan" data-i="${i}">${hppBahanOptionsHtml(r.bahanId)}</select>
+    <input class="hpp-r-jml" data-i="${i}" type="number" min="0" step="any" value="${r.jumlah ?? ''}" placeholder="takaran">
+    <button type="button" class="btn secondary small hpp-r-del" data-i="${i}">✕</button></div>`;
+}
+function hppBiayaRowHtml(x, i) {
+  return `<div class="hpp-row"><input class="hpp-b-nama" data-i="${i}" value="${esc(x.nama || '')}" placeholder="Contoh: Kemasan">
+    <input class="hpp-b-jml" data-i="${i}" type="number" min="0" step="any" value="${x.jumlah ?? ''}" placeholder="Rp per unit">
+    <button type="button" class="btn secondary small hpp-b-del" data-i="${i}">✕</button></div>`;
+}
+function hppResepRowsRender() { document.getElementById('hppResepRows').innerHTML = hppFormState.resep.map(hppResepRowHtml).join(''); }
+function hppBiayaRowsRender() { document.getElementById('hppBiayaRows').innerHTML = hppFormState.biayaLain.map(hppBiayaRowHtml).join(''); }
+function hppPreviewRender() {
+  const r = hpp_hitung(hppFormState.resep, hppFormState.bufferPersen, hppFormState.biayaLain, hppFormState.porsiHasil, HPP.data.bahan);
+  const s = hpp_saranHarga(r.hppPerUnit, 40);
+  document.getElementById('hppPreviewBox').innerHTML = `
+    <div class="detail-row"><span>Biaya bahan (mentah)</span><span>${keuRp(r.totalMentah)}</span></div>
+    <div class="detail-row"><span>Setelah buffer/susut ${r.buf}%</span><span>${keuRp(r.setelahBuffer)}</span></div>
+    <div class="detail-row"><span>Biaya lain per unit</span><span>${keuRp(r.lainPerUnit)}</span></div>
+    <div class="detail-row strong"><span>HPP per unit</span><span>${keuRp(r.hppPerUnit)}</span></div>
+    <div class="detail-row"><span>HPP per batch</span><span>${keuRp(r.hppPerBatch)}</span></div>
+    <p class="hint" style="margin-top:8px">Saran harga jual (markup 40%): <b>${keuRp(s.hargaJual)}</b> · food cost ${s.foodCostPersen}%</p>`;
+}
+function hppFormProdukBody() {
+  return `<div class="field"><label for="hppPNama">Nama produk</label><input id="hppPNama" value="${esc(hppFormState.nama)}" placeholder="Contoh: Roti Tawar"></div>
+    <div class="toolbar">
+      <div class="field"><label for="hppPPorsi">Unit/porsi hasil resep</label><input id="hppPPorsi" type="number" min="1" step="1" value="${esc(hppFormState.porsiHasil)}" placeholder="10"></div>
+      <div class="field"><label for="hppPBuffer">Buffer/susut (%)</label><input id="hppPBuffer" type="number" min="0" max="95" step="any" value="${esc(hppFormState.bufferPersen)}" placeholder="0"></div>
+    </div>
+    <p class="hint" style="margin-top:-6px">Buffer = perkiraan bahan yang kebuang/gagal/menyusut saat diolah. Dihitung dari total pemakaian bahan (bukan sekadar menaikkan harga).</p>
+    <div class="card-head" style="margin-top:14px"><h3 class="card-title">Resep (bahan baku)</h3><button type="button" class="btn secondary small" id="hppAddBahanRow">+ Bahan</button></div>
+    <div id="hppResepRows" class="hpp-rows"></div>
+    <div class="card-head" style="margin-top:14px"><h3 class="card-title">Biaya lain per unit</h3><button type="button" class="btn secondary small" id="hppAddBiayaRow">+ Biaya</button></div>
+    <div id="hppBiayaRows" class="hpp-rows"></div>
+    <p class="hint">Contoh: kemasan, label, stiker - dihitung langsung per unit, tidak kena buffer.</p>
+    <div class="card flat-m" id="hppPreviewBox" style="margin-top:14px"></div>`;
+}
+function hppFormProduk(id) {
+  if (!HPP.data.bahan.length) return alert('Tambah bahan baku dulu di tab Bahan Baku, sebelum bikin resep.');
+  const p = id ? HPP.data.produk.find((x) => x.id === id) : null;
+  hppFormState = {
+    nama: p ? p.nama : '', porsiHasil: p ? p.porsiHasil : '', bufferPersen: p ? p.bufferPersen : 0,
+    resep: p && p.resep.length ? p.resep.map((r) => ({ ...r })) : [{ bahanId: HPP.data.bahan[0].id, jumlah: '' }],
+    biayaLain: p ? p.biayaLain.map((x) => ({ ...x })) : [],
+  };
+  hppOpen(id ? 'Ubah produk & resep' : 'Tambah produk & resep', hppFormProdukBody(), 'Simpan', async () => {
+    const body = {
+      id: id || undefined,
+      nama: hppVal('hppPNama'),
+      porsiHasil: Number(hppVal('hppPPorsi')),
+      bufferPersen: Number(hppVal('hppPBuffer')) || 0,
+      resep: hppFormState.resep.filter((r) => r.bahanId && Number(r.jumlah) > 0),
+      biayaLain: hppFormState.biayaLain.filter((x) => String(x.nama || '').trim()),
+    };
+    await hppApi('/api/hpp/produk', { method: 'POST', body });
+  });
+  hppResepRowsRender(); hppBiayaRowsRender(); hppPreviewRender();
+  document.getElementById('hppAddBahanRow').addEventListener('click', () => { hppFormState.resep.push({ bahanId: HPP.data.bahan[0].id, jumlah: '' }); hppResepRowsRender(); hppPreviewRender(); });
+  document.getElementById('hppAddBiayaRow').addEventListener('click', () => { hppFormState.biayaLain.push({ nama: '', jumlah: '' }); hppBiayaRowsRender(); hppPreviewRender(); });
+  document.getElementById('hppPPorsi').addEventListener('input', (e) => { hppFormState.porsiHasil = e.target.value; hppPreviewRender(); });
+  document.getElementById('hppPBuffer').addEventListener('input', (e) => { hppFormState.bufferPersen = e.target.value; hppPreviewRender(); });
+}
+// Listener delegasi untuk baris resep/biaya-lain dipasang sekali (bukan tiap buka form) supaya
+// tidak menumpuk listener setiap kali modal dibuka ulang.
+document.getElementById('hppModalBody').addEventListener('input', (e) => {
+  const i = e.target.dataset.i; if (i === undefined || !hppFormState) return;
+  if (e.target.classList.contains('hpp-r-jml')) { hppFormState.resep[i].jumlah = e.target.value; hppPreviewRender(); }
+  else if (e.target.classList.contains('hpp-b-jml')) { hppFormState.biayaLain[i].jumlah = e.target.value; hppPreviewRender(); }
+  else if (e.target.classList.contains('hpp-b-nama')) { hppFormState.biayaLain[i].nama = e.target.value; }
+});
+document.getElementById('hppModalBody').addEventListener('change', (e) => {
+  const i = e.target.dataset.i; if (i === undefined || !hppFormState) return;
+  if (e.target.classList.contains('hpp-r-bahan')) { hppFormState.resep[i].bahanId = e.target.value; hppPreviewRender(); }
+});
+document.getElementById('hppModalBody').addEventListener('click', (e) => {
+  const delR = e.target.closest('.hpp-r-del'); if (delR && hppFormState) { hppFormState.resep.splice(Number(delR.dataset.i), 1); hppResepRowsRender(); hppPreviewRender(); return; }
+  const delB = e.target.closest('.hpp-b-del'); if (delB && hppFormState) { hppFormState.biayaLain.splice(Number(delB.dataset.i), 1); hppBiayaRowsRender(); hppPreviewRender(); return; }
+  // Tombol aksi (Ubah resep / Nonaktifkan) di dalam modal detail produk: modal overlay ada di
+  // luar #page-hpp secara DOM, jadi tidak bisa mengandalkan bubbling ke listener di #page-hpp.
+  const act = e.target.closest('[data-hpp-act]'); if (act) hppHandleAct(act);
+});
+
+function hppDetailProduk(id) {
+  const p = HPP.data.produk.find((x) => x.id === id); if (!p) return;
+  const r = p.hpp;
+  const rows = r.bahanRows.map((b) => `<div class="detail-row"><span>${esc(b.nama)} · ${b.jumlah} ${esc(b.satuan)}</span><span>${keuRp(b.subtotal)}</span></div>`).join('');
+  const lain = r.biayaLain.map((x) => `<div class="detail-row"><span>${esc(x.nama)} (per unit)</span><span>${keuRp(x.jumlah)}</span></div>`).join('');
+  const s = hpp_saranHarga(r.hppPerUnit, 40);
+  hppOpen(p.nama, `${rows}
+    <div class="detail-row"><span>Total biaya bahan (mentah)</span><span>${keuRp(r.totalBahanMentah)}</span></div>
+    <div class="detail-row"><span>Buffer/susut (${r.bufferPersen}%)</span><span>${keuRp(r.biayaBufferRupiah)}</span></div>
+    <div class="detail-row"><span>Total biaya bahan (setelah buffer)</span><span>${keuRp(r.totalBahanSetelahBuffer)}</span></div>
+    ${lain}
+    <div class="detail-row strong"><span>HPP per unit (${r.porsiHasil} unit/batch)</span><span>${keuRp(r.hppPerUnit)}</span></div>
+    <div class="detail-row"><span>HPP per batch</span><span>${keuRp(r.hppPerBatch)}</span></div>
+    <p class="hint" style="margin-top:10px">Saran harga jual (markup 40%): <b>${keuRp(s.hargaJual)}</b> · food cost ${s.foodCostPersen}% · untung ${keuRp(s.untungRupiah)}/unit</p>
+    <div class="toolbar" style="margin-top:14px"><button class="btn secondary small" type="button" data-hpp-act="produk" data-id="${esc(p.id)}">Ubah resep</button>
+    <button class="btn secondary small" type="button" data-hpp-act="produk-aktif" data-id="${esc(p.id)}" data-aktif="${p.aktif === false ? '1' : '0'}">${p.aktif === false ? 'Aktifkan' : 'Nonaktifkan'}</button></div>`, null, null);
+}
+
+async function hppExport(format) {
+  const res = await fetch('/api/hpp/export?format=' + format, { headers: authHeaders() });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); return alert(d.error || 'Gagal membuat file.'); }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = `hpp-erlys-hub.${format}`;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+async function hppHandleAct(act) {
+  const a = act.dataset.hppAct, id = act.dataset.id;
+  if (a === 'bahan') return hppFormBahan(id);
+  if (a === 'bahan-aktif') { try { await hppApi(`/api/hpp/bahan/${encodeURIComponent(id)}/aktif`, { method: 'POST', body: { aktif: act.dataset.aktif === '1' } }); await loadHpp(); } catch (err) { alert(err.message); } return; }
+  if (a === 'produk') { hppClose(); return hppFormProduk(id); }
+  if (a === 'produk-detail') return hppDetailProduk(id);
+  if (a === 'produk-aktif') { try { await hppApi(`/api/hpp/produk/${encodeURIComponent(id)}/aktif`, { method: 'POST', body: { aktif: act.dataset.aktif === '1' } }); hppClose(); await loadHpp(); } catch (err) { alert(err.message); } return; }
+}
+document.getElementById('page-hpp').addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-hpptab]');
+  if (tab) { HPP.tab = tab.dataset.hpptab; hppRender(); return; }
+  const exp = e.target.closest('[data-hpp-exp]'); if (exp) return hppExport(exp.dataset.hppExp);
+  const act = e.target.closest('[data-hpp-act]'); if (act) hppHandleAct(act);
+});
 </script>
 </body>
 </html>
