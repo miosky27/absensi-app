@@ -2,6 +2,7 @@
 // dari aplikasi kasir. Aplikasi kasir di sini diganti server palsu kecil yang meniru
 // /api/report/sales milik kasirku-bakery (termasuk cek token).
 const test = require('node:test');
+const portKosong = require('./helpers/port');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
@@ -35,7 +36,7 @@ function kasirPalsu() {
 
 async function startHub(env) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-inv-'));
-  const port = 43000 + Math.floor(Math.random() * 2500);
+  const port = await portKosong();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), ...env }, stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }

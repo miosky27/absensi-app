@@ -5,6 +5,7 @@
 // ke file JSON, lalu memeriksa hasil API. Periode yang dipakai sudah lewat (Sep-Okt 2026),
 // jadi hasilnya tidak tergantung tanggal hari ini.
 const test = require('node:test');
+const portKosong = require('./helpers/port');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -39,7 +40,7 @@ function rec(employee, type, dateKey, timeHHMM, extra = {}) {
 
 async function startServer() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-'));
-  const port = 45000 + Math.floor(Math.random() * 4000);
+  const port = await portKosong();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) },
     stdio: 'ignore',

@@ -1,6 +1,7 @@
 // Tes integrasi ringan untuk /api/hpp/* : memastikan route, auth, dan alur CRUD lewat HTTP
 // beneran jalan (bukan cuma logic murni di lib/hpp.js yang sudah dites di tests/hpp.test.js).
 const test = require('node:test');
+const portKosong = require('./helpers/port');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -12,7 +13,7 @@ const ADMIN_PASSWORD = 'admin123';
 
 async function startServer() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-hpp-'));
-  const port = 46000 + Math.floor(Math.random() * 3000);
+  const port = await portKosong();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) },
     stdio: 'ignore',
