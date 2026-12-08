@@ -29,6 +29,7 @@ const PAYROLL_LOCKS_FILE = path.join(DATA_DIR, 'payroll_locks.json'); // periode
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const KEUANGAN_FILE = path.join(DATA_DIR, 'keuangan.json'); // modul Keuangan: akun kas + transaksi
 const HPP_FILE = path.join(DATA_DIR, 'hpp.json'); // modul HPP: bahan baku + resep & kalkulasi HPP produk
+const INVOICE_FILE = path.join(DATA_DIR, 'invoice.json'); // modul Invoice: pelanggan, invoice, pembayaran (uangnya di keuangan.json)
 const FAILED_ATTEMPTS_FILE = path.join(DATA_DIR, 'failed_attempts.json'); // percobaan absen yang gagal (ditolak server atau GPS/kamera di HP) // sesi login admin (hash token + masa berlaku)
 
 const PORT = process.env.PORT || 3000;
@@ -51,6 +52,7 @@ ensureFile(PAYROLL_LOCKS_FILE, []);
 ensureFile(SESSIONS_FILE, []);
 ensureFile(KEUANGAN_FILE, { mulai: null, akun: [], trx: [] });
 ensureFile(HPP_FILE, { bahan: [], produk: [] });
+ensureFile(INVOICE_FILE, require('./lib/invoice').emptyData());
 ensureFile(CONFIG_FILE, {
   // Beberapa lokasi kantor/cabang, masing-masing punya daftar shift sendiri.
   // Karyawan memilih sendiri shift yang mereka jalani saat absen masuk.
@@ -980,6 +982,32 @@ function hashPassword(pw) {
 const { buildXlsx, tulisZipStream, XLSX_STYLE } = require('./lib/xlsx-write');
 const keu = require('./lib/keuangan');
 const hpp = require('./lib/hpp');
+const invoice = require('./lib/invoice');
+const penjualan = require('./lib/penjualan');
+
+// ---- Koneksi baca-saja ke aplikasi kasir (kasirku-bakery) untuk rekap penjualan ----
+// KASIRKU_URL & KASIRKU_REPORT_TOKEN diisi di environment Render. Hasil di-cache sebentar supaya
+// pindah-pindah tab tidak memanggil kasir berulang kali (server kasir paket gratis bisa "tidur"
+// dan butuh sampai ±1 menit untuk bangun).
+const KASIRKU_URL = (process.env.KASIRKU_URL || '').replace(/\/+$/, '');
+const KASIRKU_TOKEN = process.env.KASIRKU_REPORT_TOKEN || '';
+const kasirCache = new Map();
+async function ambilKasir(from, to, segar) {
+  if (!KASIRKU_URL || !KASIRKU_TOKEN) { const e = new Error('Belum tersambung ke aplikasi kasir (KASIRKU_URL / KASIRKU_REPORT_TOKEN belum diisi).'); e.status = 503; throw e; }
+  const key = from + '|' + to, c = kasirCache.get(key);
+  if (!segar && c && Date.now() - c.at < 2 * 60 * 1000) return c.data;
+  let res;
+  try {
+    res = await fetch(`${KASIRKU_URL}/api/report/sales?from=${from}&to=${to}`, { headers: { 'X-Report-Token': KASIRKU_TOKEN }, signal: AbortSignal.timeout(75000) });
+  } catch (err) {
+    const e = new Error('Aplikasi kasir tidak bisa dihubungi (mungkin sedang bangun dari tidur). Coba lagi sebentar.'); e.status = 502; throw e;
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error('Aplikasi kasir menolak permintaan: ' + (body.error || res.status)); e.status = 502; throw e; }
+  kasirCache.set(key, { at: Date.now(), data: body });
+  if (kasirCache.size > 50) kasirCache.delete(kasirCache.keys().next().value);
+  return body;
+}
 
 // Kunci laporan: diturunkan dari password admin, supaya tidak perlu disimpan
 // terpisah. Otomatis berubah kalau password admin diganti.
@@ -3196,6 +3224,128 @@ function reasonLabelAbsen(reason) {
         Object.assign(t, { batal: true, alasanBatal: alasan, dibatalkan: new Date().toISOString() });
         writeJSON(KEUANGAN_FILE, data);
         return sendJSON(res, 200, { ok: true });
+      }
+      return sendJSON(res, 404, { error: 'Not found' });
+    }
+
+    // ---- Invoice & pelanggan (lib/invoice.js). Pembayaran langsung jadi transaksi Keuangan. ----
+    if (pathName.startsWith('/api/invoice')) {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const data = readJSON(INVOICE_FILE);
+      const keuData = readJSON(KEUANGAN_FILE);
+      const hariIni = dateKeyJakarta(new Date().toISOString());
+      const bacaBody = async () => JSON.parse((await readBody(req, 128 * 1024)).toString('utf8') || '{}');
+      const coba = (fn) => { try { return { ok: fn() }; } catch (e) { return { err: e }; } };
+      const gagal = (e) => sendJSON(res, e.status || 500, { error: e.message });
+
+      if (pathName === '/api/invoice' && req.method === 'GET') {
+        return sendJSON(res, 200, {
+          hariIni, profil: data.profil, pelanggan: data.pelanggan,
+          invoice: data.invoice.map((i) => invoice.ringkas(i, keuData, hariIni)),
+          akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), metode: keu.METODE_BAYAR,
+        });
+      }
+      if (pathName === '/api/invoice/export' && req.method === 'GET') {
+        const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+        if (!keu.isDate(from) || !keu.isDate(to) || from > to) return sendJSON(res, 400, { error: 'Periode tidak valid.' });
+        const sheets = invoice.tabelExport(data, keuData, from, to, { bold: XLSX_STYLE.BOLD, header: XLSX_STYLE.BOLD_UNDERLINE, total: XLSX_STYLE.BOLD_TOPBORDER }, hariIni);
+        const nama = `invoice-${from}-sd-${to}`;
+        if (url.searchParams.get('format') === 'csv') {
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nama}.csv"` });
+          return res.end(keu.keCsv(sheets));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nama}.xlsx"` });
+        return res.end(buildXlsx(sheets));
+      }
+      if (req.method !== 'POST') return sendJSON(res, 404, { error: 'Not found' });
+      const body = await bacaBody();
+
+      if (pathName === '/api/invoice/profil') {
+        invoice.simpanProfil(data, body); writeJSON(INVOICE_FILE, data);
+        return sendJSON(res, 200, { ok: true, profil: data.profil });
+      }
+      if (pathName === '/api/invoice/pelanggan') {
+        const r = coba(() => invoice.simpanPelanggan(data, body)); if (r.err) return gagal(r.err);
+        writeJSON(INVOICE_FILE, data); return sendJSON(res, 200, { ok: true, pelanggan: r.ok });
+      }
+      const mPelAktif = pathName.match(/^\/api\/invoice\/pelanggan\/([\w-]+)\/aktif$/);
+      if (mPelAktif) {
+        const r = coba(() => invoice.setAktifPelanggan(data, mPelAktif[1], body.aktif)); if (r.err) return gagal(r.err);
+        writeJSON(INVOICE_FILE, data); return sendJSON(res, 200, { ok: true });
+      }
+      if (pathName === '/api/invoice/simpan') {
+        const r = coba(() => invoice.simpanInvoice(data, keuData, body)); if (r.err) return gagal(r.err);
+        writeJSON(INVOICE_FILE, data); return sendJSON(res, 200, { ok: true, invoice: invoice.ringkas(r.ok, keuData, hariIni) });
+      }
+      const mBayar = pathName.match(/^\/api\/invoice\/([\w-]+)\/bayar$/);
+      if (mBayar) {
+        const r = coba(() => invoice.bayar(data, keuData, mBayar[1], body)); if (r.err) return gagal(r.err);
+        // Keuangan ditulis dulu: kalau penulisan invoice gagal, uangnya tetap tercatat di kas.
+        writeJSON(KEUANGAN_FILE, keuData); writeJSON(INVOICE_FILE, data);
+        return sendJSON(res, 200, { ok: true, pembayaran: r.ok });
+      }
+      const mBatalBayar = pathName.match(/^\/api\/invoice\/([\w-]+)\/bayar\/([\w-]+)\/batal$/);
+      if (mBatalBayar) {
+        const r = coba(() => invoice.batalBayar(data, keuData, mBatalBayar[1], mBatalBayar[2], body.alasan)); if (r.err) return gagal(r.err);
+        writeJSON(KEUANGAN_FILE, keuData); return sendJSON(res, 200, { ok: true });
+      }
+      const mBatal = pathName.match(/^\/api\/invoice\/([\w-]+)\/batal$/);
+      if (mBatal) {
+        const r = coba(() => invoice.batalInvoice(data, keuData, mBatal[1], body.alasan)); if (r.err) return gagal(r.err);
+        writeJSON(INVOICE_FILE, data); return sendJSON(res, 200, { ok: true });
+      }
+      return sendJSON(res, 404, { error: 'Not found' });
+    }
+
+    // ---- Rekap penjualan dari aplikasi kasir (lib/penjualan.js) ----
+    if (pathName.startsWith('/api/penjualan')) {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const keuData = readJSON(KEUANGAN_FILE);
+      const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+      const segar = url.searchParams.get('segar') === '1';
+
+      if ((pathName === '/api/penjualan' || pathName === '/api/penjualan/export') && req.method === 'GET') {
+        if (!keu.isDate(from) || !keu.isDate(to) || from > to) return sendJSON(res, 400, { error: 'Periode tidak valid.' });
+        let rep;
+        try { rep = await ambilKasir(from, to, segar); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        const r = penjualan.rekap(rep, keuData, { toko: url.searchParams.get('toko') || '' });
+        if (pathName === '/api/penjualan') {
+          return sendJSON(res, 200, Object.assign(r, { akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), petaAkun: keuData.petaAkun || {} }));
+        }
+        const sheets = penjualan.tabelExport(r, { bold: XLSX_STYLE.BOLD, header: XLSX_STYLE.BOLD_UNDERLINE, total: XLSX_STYLE.BOLD_TOPBORDER });
+        const nama = `rekap-penjualan-${from}-sd-${to}`;
+        if (url.searchParams.get('format') === 'csv') {
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nama}.csv"` });
+          return res.end(keu.keCsv(sheets));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nama}.xlsx"` });
+        return res.end(buildXlsx(sheets));
+      }
+      // Rencana pencatatan satu hari (untuk ditampilkan di modal sebelum dicatat).
+      if (pathName === '/api/penjualan/rencana' && req.method === 'GET') {
+        const tgl = url.searchParams.get('tgl');
+        if (!keu.isDate(tgl)) return sendJSON(res, 400, { error: 'Tanggal tidak valid.' });
+        let rep;
+        try { rep = await ambilKasir(tgl, tgl, true); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        const rencana = penjualan.rencanaCatat(rep, tgl).map((x) => Object.assign(x, { sudah: keu.sudahDicatat(keuData, x.ref.tipe, x.ref.id) }));
+        return sendJSON(res, 200, { tgl, rencana, akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), petaAkun: keuData.petaAkun || {} });
+      }
+      if (pathName === '/api/penjualan/catat' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8') || '{}');
+        if (!keu.isDate(body.tgl)) return sendJSON(res, 400, { error: 'Tanggal tidak valid.' });
+        let rep;
+        // Selalu ambil data terbaru dari kasir saat mencatat (bukan dari cache), jumlahnya dihitung server.
+        try { rep = await ambilKasir(body.tgl, body.tgl, true); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        const akunPer = {};
+        for (const k of keu.METODE_BAYAR.concat('refund')) {
+          const v = body.akun && body.akun[k];
+          if (typeof v === 'string' && keuData.akun.some((a) => a.id === v)) akunPer[k] = v;
+        }
+        let hasil;
+        try { hasil = penjualan.catat(keuData, rep, body.tgl, akunPer); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        keuData.petaAkun = Object.assign({}, keuData.petaAkun || {}, akunPer); // diingat untuk berikutnya
+        writeJSON(KEUANGAN_FILE, keuData);
+        return sendJSON(res, 200, { ok: true, dibuat: hasil.dibuat.length, dilewati: hasil.dilewati.length });
       }
       return sendJSON(res, 404, { error: 'Not found' });
     }
