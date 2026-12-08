@@ -63,7 +63,7 @@ test('invoice lewat HTTP: pembayaran masuk ke Keuangan, batal dari Keuangan ikut
   });
   assert.equal(inv.status, 200);
   assert.equal(inv.body.invoice.total, 1000000);
-  assert.match(inv.body.invoice.nomor, /^INV\/202612\/0001$/);
+  assert.equal(inv.body.invoice.nomor, '0001/XII/2026');
 
   const bayar = await s.call('POST', `/api/invoice/${inv.body.invoice.id}/bayar`, { tgl: '2026-12-08', jumlah: 400000, metode: 'Transfer', akun: akunId });
   assert.equal(bayar.status, 200);
@@ -86,7 +86,7 @@ test('invoice lewat HTTP: pembayaran masuk ke Keuangan, batal dari Keuangan ikut
 
   const exp = await fetch(s.base + '/api/invoice/export?from=2026-12-01&to=2026-12-31&format=csv', { headers: s.auth });
   assert.equal(exp.status, 200);
-  assert.ok((await exp.text()).includes('INV/202612/0001'));
+  assert.ok((await exp.text()).includes('0001/XII/2026'));
 });
 
 test('rekap penjualan lewat HTTP: belum tersambung, token salah, lalu tersambung & catat ke Keuangan', async (t) => {

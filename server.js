@@ -3240,7 +3240,8 @@ function reasonLabelAbsen(reason) {
 
       if (pathName === '/api/invoice' && req.method === 'GET') {
         return sendJSON(res, 200, {
-          hariIni, profil: data.profil, pelanggan: data.pelanggan,
+          hariIni, profil: Object.assign(invoice.emptyData().profil, data.profil), pelanggan: data.pelanggan,
+          nomorTerakhir: invoice.nomorTerakhir(data, hariIni.slice(0, 4)), pajak: invoice.PAJAK,
           invoice: data.invoice.map((i) => invoice.ringkas(i, keuData, hariIni)),
           akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), metode: keu.METODE_BAYAR,
         });
@@ -3261,7 +3262,8 @@ function reasonLabelAbsen(reason) {
       const body = await bacaBody();
 
       if (pathName === '/api/invoice/profil') {
-        invoice.simpanProfil(data, body); writeJSON(INVOICE_FILE, data);
+        const r = coba(() => invoice.simpanProfil(data, body, hariIni.slice(0, 4))); if (r.err) return gagal(r.err);
+        writeJSON(INVOICE_FILE, data);
         return sendJSON(res, 200, { ok: true, profil: data.profil });
       }
       if (pathName === '/api/invoice/pelanggan') {

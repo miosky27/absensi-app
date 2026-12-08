@@ -31,17 +31,18 @@ test('invoice: total = subtotal - diskon + ongkir, nomor urut per bulan', () => 
   const a = inv.simpanInvoice(data, kd, dasar(pel.id));
   assert.equal(a.subtotal, 2000000);
   assert.equal(a.total, 1950000);
-  assert.equal(a.nomor, 'INV/202612/0001');
+  assert.equal(a.nomor, '0001/XII/2026');
   const b = inv.simpanInvoice(data, kd, dasar(pel.id));
-  assert.equal(b.nomor, 'INV/202612/0002');
+  assert.equal(b.nomor, '0002/XII/2026');
   const c = inv.simpanInvoice(data, kd, dasar(pel.id, { tanggal: '2027-01-02', jatuhTempo: '' }));
-  assert.equal(c.nomor, 'INV/202701/0001');
+  assert.equal(c.nomor, '0001/I/2027');
 });
 
 test('invoice: validasi item, diskon, tanggal', () => {
   const { data, kd, pel } = siap();
   assert.throws(() => inv.simpanInvoice(data, kd, dasar(pel.id, { items: [] })), /minimal berisi 1 item/);
   assert.throws(() => inv.simpanInvoice(data, kd, dasar(pel.id, { items: [{ nama: 'X', qty: 0, harga: 1 }] })), /harus lebih dari 0/);
+  assert.throws(() => inv.simpanInvoice(data, kd, dasar(pel.id, { items: [{ nama: 'X', qty: 1, harga: 1, tanggal: '30/11' }] })), /Tanggal/);
   assert.throws(() => inv.simpanInvoice(data, kd, dasar(pel.id, { diskon: 9999999 })), /melebihi subtotal/);
   assert.throws(() => inv.simpanInvoice(data, kd, dasar(pel.id, { jatuhTempo: '2026-12-01' })), /Jatuh tempo/);
   assert.throws(() => inv.simpanInvoice(data, kd, dasar('tidak-ada')), /Pilih pelanggan/);
@@ -107,6 +108,49 @@ test('status telat jatuh tempo dan export', () => {
   const sheets = inv.tabelExport(data, kd, '2026-12-01', '2026-12-31', { bold: 1, header: 2, total: 3 }, '2026-12-16');
   assert.equal(sheets.length, 3);
   const csv = keu.keCsv(sheets);
-  assert.ok(csv.includes('INV/202612/0001'));
+  assert.ok(csv.includes('0001/XII/2026'));
   assert.ok(csv.includes('lewat jatuh tempo'));
+});
+
+test('format invoice Erly\'s: lanjut dari nomor terakhir, gross-up PPh 21 pas Rp612.000, terbilang', () => {
+  const { data, kd, pel } = siap();
+  inv.simpanProfil(data, { nama: "Erly's Cake & Bakery", nomorTerakhir: 26 }, '2026');
+  const a = inv.simpanInvoice(data, kd, {
+    pelangganId: pel.id, jenis: 'korporat', perihal: 'Site Visit HMTM UP', tanggal: '2026-12-05',
+    items: [{ tanggal: '2026-11-30', nama: 'Snack Box - Pagi', qty: 30, satuan: 'Kotak', harga: 10200 },
+      { tanggal: '2026-11-30', nama: 'Snack Box - Siang', qty: 30, satuan: 'Kotak', harga: 10200 }],
+    pajak: { jenis: 'pph21', grossUp: true },
+  });
+  // Sama persis dengan invoice Excel 0026/XII/2026: harga 10.461, total 313.846, subtotal 627.692, PPh 21 -15.692.
+  assert.equal(a.nomor, '0027/XII/2026');
+  assert.ok(Math.abs(a.items[0].harga - 10461.54) < 0.01);
+  assert.equal(a.items[0].jumlah, 313846);
+  assert.equal(a.subtotal, 627692);
+  assert.equal(a.pajakRp, 15692);
+  assert.equal(a.total, 612000);
+  assert.equal(a.perihal, 'Site Visit HMTM UP');
+  assert.equal(require('../lib/terbilang').terbilang(a.total), 'Enam Ratus Dua Belas Ribu Rupiah');
+  // Nomor terakhir tidak boleh mundur di bawah nomor yang sudah dipakai.
+  assert.throws(() => inv.simpanProfil(data, { nomorTerakhir: 10 }, '2026'), /lebih besar/);
+});
+
+test('pajak: PPh tanpa gross-up dipotong dari harga, PPN ditambahkan', () => {
+  const { data, kd, pel } = siap();
+  const base = { pelangganId: pel.id, jenis: 'korporat', tanggal: '2026-12-05', items: [{ nama: 'Nasi box', qty: 10, harga: 20000 }] };
+  const a = inv.simpanInvoice(data, kd, Object.assign({}, base, { pajak: { jenis: 'pph23' } }));
+  assert.equal(a.pajakRp, 4000);
+  assert.equal(a.total, 196000);
+  const b = inv.simpanInvoice(data, kd, Object.assign({}, base, { pajak: { jenis: 'ppn' }, ongkir: 10000 }));
+  assert.equal(b.pajakRp, 22000);
+  assert.equal(b.total, 232000);
+  assert.throws(() => inv.simpanInvoice(data, kd, Object.assign({}, base, { pajak: { jenis: 'lain', nama: 'X', persen: 80 } })), /Persen pajak/);
+});
+
+test('fungsi terbilang di admin.html sama dengan lib/terbilang.js', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'admin.html'), 'utf8');
+  const m = html.match(/function terbilang\(n\) \{[\s\S]*?\n\}/);
+  assert.ok(m, 'function terbilang harus ada di admin.html');
+  const fn = new Function(m[0] + '; return terbilang;')();
+  const lib = require('../lib/terbilang').terbilang;
+  for (const n of [0, 7, 11, 19, 100, 115, 1000, 1999, 612000, 1950000, 12345678, 1000000000]) assert.equal(fn(n), lib(n));
 });

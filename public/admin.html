@@ -407,10 +407,12 @@
   tr[data-inv-act], .inv-pay[data-inv-act] { cursor:pointer; }
   tr[data-inv-act]:hover td { background:#fbf7fa; }
   .inv-items { display:flex; flex-direction:column; gap:8px; margin:8px 0; }
-  .inv-item { display:grid; grid-template-columns:minmax(0,2.4fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,1.1fr) auto; gap:8px; align-items:center; }
+  .inv-item { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr) minmax(0,.9fr) minmax(0,1.2fr) auto; grid-template-areas:'nama nama nama tgl del' 'qty sat hrg sub sub'; gap:6px 8px; align-items:end; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:#fcfaf9; }
+  .inv-item label { display:block; font-size:10px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; margin-bottom:3px; }
+  .inv-item .a-nama { grid-area:nama; } .inv-item .a-tgl { grid-area:tgl; } .inv-item .a-qty { grid-area:qty; } .inv-item .a-sat { grid-area:sat; } .inv-item .a-hrg { grid-area:hrg; } .inv-item .sub { grid-area:sub; align-self:center; min-width:0; text-align:right; white-space:normal; line-height:1.3; }
+  .inv-item > div { min-width:0; } .inv-item input { width:100%; min-width:0; } .inv-item .inv-i-del { grid-area:del; }
   .inv-item input { margin:0; }
-  .inv-item .sub { text-align:right; font-weight:700; font-size:13px; white-space:nowrap; }
-  .inv-item-head { display:grid; grid-template-columns:minmax(0,2.4fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,1.1fr) 38px; gap:8px; font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+  .inv-item .sub { font-weight:700; font-size:13px; }
   .inv-tot { margin-left:auto; max-width:320px; }
   .inv-pay { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
   .inv-pay.batal { opacity:.5; }
@@ -435,8 +437,8 @@
     #page-penjualan .card-head .hint { flex-basis:100%; }
     #page-penjualan .kpi .num, #page-invoice .kpi .num { font-size:clamp(16px, 4.8vw, 22px); white-space:nowrap; }
     #page-invoice .seg { overflow-x:auto; }
-    .inv-item, .inv-item-head { grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr) 34px; }
-    .inv-item .sub, .inv-item-head .h-sub { display:none; }
+    .inv-item { grid-template-columns:repeat(3, minmax(0,1fr)) auto; grid-template-areas:'nama nama nama del' 'tgl tgl sub sub' 'qty sat hrg hrg'; padding:10px; }
+    .inv-item input { padding-left:10px; padding-right:8px; }
     .catat-row { grid-template-columns:minmax(0,1fr) auto; }
     .catat-row select { grid-column:1 / -1; }
   }
@@ -4025,6 +4027,39 @@ function hubAkunUntuk(akun, metode, ingat) {
 const hubAkunOpts = (akun, sel) => akun.map((a) => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.nama)}</option>`).join('');
 
 // ==================== Invoice ====================
+// Angka -> kata. Salinan dari lib/terbilang.js (tests/invoice.test.js memastikan keduanya sama).
+function terbilang(n) {
+  const S = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+  const f = (x) => {
+    if (x < 12) return S[x];
+    if (x < 20) return S[x - 10] + ' Belas';
+    if (x < 100) return S[Math.floor(x / 10)] + ' Puluh' + (x % 10 ? ' ' + S[x % 10] : '');
+    if (x < 200) return 'Seratus' + (x - 100 ? ' ' + f(x - 100) : '');
+    if (x < 1000) return S[Math.floor(x / 100)] + ' Ratus' + (x % 100 ? ' ' + f(x % 100) : '');
+    if (x < 2000) return 'Seribu' + (x - 1000 ? ' ' + f(x - 1000) : '');
+    if (x < 1e6) return f(Math.floor(x / 1000)) + ' Ribu' + (x % 1000 ? ' ' + f(x % 1000) : '');
+    if (x < 1e9) return f(Math.floor(x / 1e6)) + ' Juta' + (x % 1e6 ? ' ' + f(x % 1e6) : '');
+    if (x < 1e12) return f(Math.floor(x / 1e9)) + ' Miliar' + (x % 1e9 ? ' ' + f(x % 1e9) : '');
+    return f(Math.floor(x / 1e12)) + ' Triliun' + (x % 1e12 ? ' ' + f(x % 1e12) : '');
+  };
+  const v = Math.round(Math.abs(Number(n) || 0));
+  return (v === 0 ? 'Nol' : f(v)) + ' Rupiah';
+}
+// Replika hitungTotal di lib/invoice.js untuk pratinjau di form (server tetap menghitung ulang).
+function invHitung(items, diskon, ongkir, pajak) {
+  const g = !!(pajak && pajak.grossUp && pajak.mode === 'potong');
+  const rows = items.map((i) => { const h = Number(i.harga) || 0, q = Number(i.qty) || 0, harga = g ? h / (1 - pajak.persen / 100) : h; return { harga, jumlah: Math.round(q * harga), bersih: q * h }; });
+  const subtotal = rows.reduce((s, r) => s + r.jumlah, 0), dasar = subtotal - diskon;
+  let pajakRp = 0;
+  if (pajak && pajak.persen > 0) pajakRp = g && !diskon ? subtotal - Math.round(rows.reduce((s, r) => s + r.bersih, 0)) : Math.round(dasar * pajak.persen / 100);
+  return { rows, subtotal, pajakRp, total: dasar + (pajak && pajak.mode === 'tambah' ? pajakRp : -pajakRp) + ongkir };
+}
+const BLN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const invTglPanjang = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return +d + ' ' + BLN_PANJANG[+m - 1] + ' ' + y; };
+const invTglPendek = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return d + '/' + m + '/' + y; };
+// Harga satuan bisa berkoma (hasil gross-up PPh): tampilkan 2 desimal supaya jumlah x harga tetap bisa dicek.
+const invHarga = (n) => { const r = Math.round((Number(n) || 0) * 100) / 100; return Number.isInteger(r) ? r.toLocaleString('id-ID') : r.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+const invPajakLabel = (pj) => pj ? `${pj.nama} ${String(pj.persen).replace('.', ',')}%` : '';
 const INV = { data: null, tab: 'invoice', f: { status: '', q: '', bulan: '' } };
 let invForm = null;
 const INV_JENIS = { 'pre-order': 'Pre-order', korporat: 'Korporat / acara' };
@@ -4048,7 +4083,7 @@ INV_VIEW.invoice = () => {
   let L = D.invoice.slice().sort((a, b) => (b.tanggal + b.nomor).localeCompare(a.tanggal + a.nomor));
   if (F.bulan) L = L.filter((i) => i.tanggal.startsWith(F.bulan));
   if (F.status === 'telat') L = L.filter((i) => i.telat); else if (F.status) L = L.filter((i) => i.status === F.status);
-  if (F.q) { const q = F.q.toLowerCase(); L = L.filter((i) => (i.nomor + ' ' + invPel(i.pelangganId).nama + ' ' + i.items.map((x) => x.nama).join(' ')).toLowerCase().includes(q)); }
+  if (F.q) { const q = F.q.toLowerCase(); L = L.filter((i) => (i.nomor + ' ' + (i.perihal || '') + ' ' + invPel(i.pelangganId).nama + ' ' + i.items.map((x) => x.nama).join(' ')).toLowerCase().includes(q)); }
   const aktif = D.invoice.filter((i) => i.status !== 'batal');
   const piutang = aktif.reduce((s, i) => s + i.sisa, 0);
   const belum = aktif.filter((i) => i.status !== 'lunas').length;
@@ -4094,15 +4129,22 @@ INV_VIEW.pelanggan = () => {
     </tbody></table></div></div>`;
 };
 INV_VIEW.profil = () => {
-  const P = INV.data.profil;
-  const f = (id, label, val, ph, area) => `<div class="field"><label for="${id}">${label}</label>${area ? `<textarea id="${id}" rows="3" placeholder="${esc(ph)}">${esc(val)}</textarea>` : `<input id="${id}" value="${esc(val)}" placeholder="${esc(ph)}">`}</div>`;
-  return `<div class="card" style="max-width:640px"><h3 class="card-title">Kop & info pembayaran di invoice</h3><p class="hint" style="margin:6px 0 14px">Muncul di bagian atas & bawah invoice yang dicetak / dikirim ke pelanggan.</p>
+  const D = INV.data, P = D.profil;
+  const f = (id, label, val, ph, area) => `<div class="field"><label for="${id}">${label}</label>${area ? `<textarea id="${id}" rows="3" placeholder="${esc(ph)}">${esc(val || '')}</textarea>` : `<input id="${id}" value="${esc(val || '')}" placeholder="${esc(ph)}">`}</div>`;
+  const tahun = D.hariIni.slice(0, 4), bln = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][+D.hariIni.slice(5, 7) - 1];
+  return `<div class="card" style="max-width:680px"><h3 class="card-title">Kop invoice</h3><p class="hint" style="margin:6px 0 14px">Tampil di kanan atas invoice, di samping logo.</p>
     ${f('invPNama', 'Nama usaha', P.nama, "Erly's Cake & Bakery")}
-    ${f('invPAlamat', 'Alamat', P.alamat, 'Jl. ...', true)}
-    <div class="toolbar">${f('invPTelp', 'Telepon / WhatsApp', P.telp, '08xx')}${f('invPEmail', 'Email', P.email, 'opsional')}</div>
-    ${f('invPRek', 'Rekening pembayaran', P.rekening, 'BCA 1234567890 a.n. ...', true)}
-    ${f('invPCatatan', 'Catatan kaki', P.catatan, 'Terima kasih atas pesanannya.', true)}
-    <button class="btn" type="button" data-inv-act="profil-simpan">Simpan</button> <span class="hint" id="invPMsg"></span></div>`;
+    ${f('invPAlamat', 'Alamat', P.alamat, 'Jl. Kapten Arya Gg 35 No. 5, Indramayu', true)}
+    <div class="toolbar">${f('invPTelp', 'Telepon', P.telp, '(0234) 274038')}${f('invPEmail', 'Email', P.email, 'erlyscakebakery@gmail.com')}</div></div>
+  <div class="card" style="max-width:680px"><h3 class="card-title">Informasi pembayaran</h3><p class="hint" style="margin:6px 0 14px">Kotak abu-abu di bawah invoice.</p>
+    <div class="toolbar">${f('invPBank', 'Bank', P.bank, 'BCA')}${f('invPNoRek', 'No. rekening', P.noRek, '3030870491')}</div>
+    ${f('invPAtas', 'Atas nama', P.atasNama, 'ERLY PURWANINGSIH')}
+    ${f('invPCatBayar', 'Catatan pembayaran', P.catatanBayar, 'Mohon cantumkan nomor invoice pada berita transfer.')}
+    ${f('invPTtd', 'Nama di bawah "Hormat kami" (opsional)', P.penandatangan, 'Kosongkan kalau ditandatangani manual')}
+    ${f('invPCatatan', 'Kalimat penutup (paling bawah)', P.catatan, "Terima kasih atas kepercayaan Anda — Erly's Cake & Bakery")}</div>
+  <div class="card" style="max-width:680px"><h3 class="card-title">Penomoran</h3><p class="hint" style="margin:6px 0 14px">Format nomor: <b>0027/${bln}/${tahun}</b> — urut per tahun, bulan romawi mengikuti tanggal invoice. Isi nomor invoice terakhir yang sudah kamu pakai tahun ini supaya nomornya nyambung.</p>
+    <div class="toolbar">${f('invPNomor', `Nomor terakhir tahun ${tahun}`, String(D.nomorTerakhir || 0), '26')}<div class="field"><label>Invoice berikutnya</label><div style="padding:10px 0;font-weight:800" id="invPNext">${String((D.nomorTerakhir || 0) + 1).padStart(4, '0')}/${bln}/${tahun}</div></div></div>
+    <button class="btn" type="button" data-inv-act="profil-simpan">Simpan semua</button> <span class="hint" id="invPMsg"></span></div>`;
 };
 function invRender() {
   document.querySelectorAll('#invTabs .tab').forEach((t) => t.classList.toggle('active', t.dataset.invtab === INV.tab));
@@ -4140,34 +4182,48 @@ async function invMuatProduk() {
   return invProdukNama;
 }
 function invItemRow(it, i) {
-  return `<div class="inv-item"><input class="inv-i-nama" data-i="${i}" list="invProdukList" value="${esc(it.nama || '')}" placeholder="Nama item">
-    <input class="inv-i-qty" data-i="${i}" type="number" min="0" step="any" value="${it.qty ?? ''}" placeholder="Qty">
-    <input class="inv-i-harga" data-i="${i}" inputmode="numeric" value="${it.harga ? Number(it.harga).toLocaleString('id-ID') : ''}" placeholder="Harga satuan">
-    <span class="sub" id="invISub${i}">${keuRp((Number(it.qty) || 0) * (Number(it.harga) || 0))}</span>
-    <button type="button" class="btn secondary small inv-i-del" data-i="${i}" aria-label="Hapus item">✕</button></div>`;
+  return `<div class="inv-item">
+    <div class="a-nama"><label>Uraian</label><input class="inv-i-nama" data-i="${i}" list="invProdukList" value="${esc(it.nama || '')}" placeholder="Contoh: Snack Box - Pagi"></div>
+    <div class="a-tgl"><label>Tanggal</label><input class="inv-i-tgl" data-i="${i}" type="date" value="${esc(it.tanggal || '')}"></div>
+    <button type="button" class="btn secondary small inv-i-del" data-i="${i}" aria-label="Hapus item">✕</button>
+    <div class="a-qty"><label>Jumlah</label><input class="inv-i-qty" data-i="${i}" type="number" min="0" step="any" value="${it.qty ?? ''}" placeholder="30"></div>
+    <div class="a-sat"><label>Satuan</label><input class="inv-i-sat" data-i="${i}" list="invSatuanList" value="${esc(it.satuan || '')}" placeholder="Kotak"></div>
+    <div class="a-hrg"><label>Harga (Rp)</label><input class="inv-i-harga" data-i="${i}" inputmode="numeric" value="${it.harga ? Number(it.harga).toLocaleString('id-ID') : ''}" placeholder="10.200"></div>
+    <span class="sub" id="invISub${i}"></span></div>`;
 }
-function invItemsRender() { document.getElementById('invItems').innerHTML = invForm.items.map(invItemRow).join(''); }
+function invItemsRender() { document.getElementById('invItems').innerHTML = invForm.items.map(invItemRow).join(''); invTotalRender(); }
+function invFormPajak() {
+  const j = hubVal('invFPajak'); if (!j) return null;
+  const P = INV.data.pajak[j];
+  const pj = P ? Object.assign({ jenis: j }, P) : { jenis: 'lain', nama: hubVal('invFPjNama') || 'Pajak', persen: Number(String(hubVal('invFPjPersen')).replace(',', '.')) || 0, mode: hubVal('invFPjMode') };
+  pj.grossUp = pj.mode === 'potong' && !!(document.getElementById('invFGross') || {}).checked;
+  return pj;
+}
 function invTotalRender() {
-  const sub = invForm.items.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.harga) || 0), 0);
-  const disk = keuNum(hubVal('invFDiskon')), ong = keuNum(hubVal('invFOngkir'));
-  invForm.items.forEach((it, i) => { const el = document.getElementById('invISub' + i); if (el) el.textContent = keuRp((Number(it.qty) || 0) * (Number(it.harga) || 0)); });
-  const el = document.getElementById('invFTotal');
-  if (el) el.innerHTML = `<div class="detail-row"><span>Subtotal</span><span>${keuRp(sub)}</span></div>${disk ? `<div class="detail-row"><span>Diskon</span><span>-${keuRp(disk)}</span></div>` : ''}${ong ? `<div class="detail-row"><span>Ongkir</span><span>${keuRp(ong)}</span></div>` : ''}<div class="detail-row strong"><span>Total</span><span>${keuRp(sub - disk + ong)}</span></div>`;
+  if (!document.getElementById('invFTotal')) return;
+  const disk = keuNum(hubVal('invFDiskon')), ong = keuNum(hubVal('invFOngkir')), pj = invFormPajak();
+  const lain = document.getElementById('invFPjLain'); if (lain) lain.style.display = hubVal('invFPajak') === 'lain' ? '' : 'none';
+  const gw = document.getElementById('invFGrossWrap'); if (gw) gw.style.display = pj && pj.mode === 'potong' ? 'flex' : 'none';
+  const h = invHitung(invForm.items, disk, ong, pj);
+  invForm.items.forEach((it, i) => { const el = document.getElementById('invISub' + i); if (el) el.innerHTML = h.rows[i].jumlah ? `${keuRp(h.rows[i].jumlah)}${pj && pj.grossUp && it.harga ? `<div class="muted" style="font-weight:500;font-size:11px">harga di invoice ${invHarga(h.rows[i].harga)}</div>` : ''}` : ''; });
+  document.getElementById('invFTotal').innerHTML = `<div class="detail-row"><span>Subtotal</span><span>${keuRp(h.subtotal)}</span></div>${disk ? `<div class="detail-row"><span>Diskon</span><span>-${keuRp(disk)}</span></div>` : ''}${pj && h.pajakRp ? `<div class="detail-row"><span>${esc(invPajakLabel(pj))}</span><span>${pj.mode === 'potong' ? '-' : ''}${keuRp(h.pajakRp)}</span></div>` : ''}${ong ? `<div class="detail-row"><span>Ongkir</span><span>${keuRp(ong)}</span></div>` : ''}<div class="detail-row strong"><span>Total tagihan</span><span>${keuRp(h.total)}</span></div><div class="hint" style="text-align:right;font-style:italic">${terbilang(h.total)}</div>`;
 }
 async function invFormInvoice(id) {
   const D = INV.data;
   const v = id ? D.invoice.find((x) => x.id === id) : null;
   const pelAktif = D.pelanggan.filter((p) => p.aktif !== false || (v && p.id === v.pelangganId)).sort((a, b) => a.nama.localeCompare(b.nama));
-  invForm = { items: v ? v.items.map((x) => ({ ...x })) : [{ nama: '', qty: '', harga: '' }] };
+  invForm = { items: v ? v.items.map((x) => ({ tanggal: x.tanggal || '', nama: x.nama, qty: x.qty, satuan: x.satuan || '', harga: x.hargaInput ?? x.harga })) : [{ tanggal: '', nama: '', qty: '', satuan: '', harga: '' }] };
+  const pv = (v && v.pajak) || null;
   const nama = await invMuatProduk();
   const today = D.hariIni;
   hubOpen(v ? 'Ubah invoice ' + v.nomor : 'Buat invoice', `
-    <datalist id="invProdukList">${nama.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+    <datalist id="invProdukList">${nama.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist><datalist id="invSatuanList">${['Kotak', 'Pcs', 'Loyang', 'Paket', 'Porsi', 'Tumpeng', 'Box', 'Lusin'].map((n) => `<option value="${n}"></option>`).join('')}</datalist>
     <div class="toolbar">
       <div class="field" style="flex:2 1 240px"><label for="invFPel">Pelanggan</label><select id="invFPel"><option value="">Pilih pelanggan…</option>${pelAktif.map((p) => `<option value="${esc(p.id)}"${v && v.pelangganId === p.id ? ' selected' : ''}>${esc(p.nama)}</option>`).join('')}<option value="__baru">+ Pelanggan baru…</option></select></div>
       <div class="field"><label for="invFJenis">Jenis pesanan</label><select id="invFJenis"><option value="pre-order">Pre-order</option><option value="korporat"${v && v.jenis === 'korporat' ? ' selected' : ''}>Korporat / acara</option></select></div>
     </div>
     <div id="invFPelBaru" style="display:none" class="card flat-m">${invPelangganFields(null, 'invN')}</div>
+    <div class="field"><label for="invFPerihal">Perihal / kegiatan</label><input id="invFPerihal" value="${esc(v ? v.perihal || '' : '')}" placeholder="Contoh: Site Visit HMTM UP"></div>
     <div class="toolbar">
       <div class="field"><label for="invFTgl">Tanggal invoice</label><input type="date" id="invFTgl" value="${esc(v ? v.tanggal : today)}"></div>
       <div class="field"><label for="invFTempo">Jatuh tempo bayar</label><input type="date" id="invFTempo" value="${esc(v ? v.jatuhTempo : '')}"></div>
@@ -4179,8 +4235,10 @@ async function invFormInvoice(id) {
     </div>
     <div class="field" id="invFAlamatWrap" style="display:${v && v.pengiriman === 'antar' ? '' : 'none'}"><label for="invFAlamat">Alamat pengiriman</label><textarea id="invFAlamat" rows="2">${esc(v ? v.alamatKirim : '')}</textarea></div>
     <div class="card-head" style="margin-top:12px"><h3 class="card-title">Item pesanan</h3><button type="button" class="btn secondary small" id="invAddItem">+ Item</button></div>
-    <div class="inv-item-head"><span>Item</span><span>Qty</span><span>Harga</span><span class="h-sub" style="text-align:right">Subtotal</span><span></span></div>
     <div id="invItems" class="inv-items"></div>
+    <div class="toolbar" style="margin-top:6px"><div class="field"><label for="invFPajak">Pajak</label><select id="invFPajak"><option value="">Tanpa pajak</option>${Object.entries(D.pajak).map(([k, x]) => `<option value="${k}"${pv && pv.jenis === k ? ' selected' : ''}>${esc(x.nama)} ${String(x.persen).replace('.', ',')}% (${x.mode === 'potong' ? 'dipotong' : 'ditambahkan'})</option>`).join('')}<option value="lain"${pv && pv.jenis === 'lain' ? ' selected' : ''}>Lainnya…</option></select></div></div>
+    <div class="toolbar" id="invFPjLain" style="display:none"><div class="field"><label for="invFPjNama">Nama pajak</label><input id="invFPjNama" value="${esc(pv && pv.jenis === 'lain' ? pv.nama : '')}" placeholder="Contoh: PPh 22"></div><div class="field"><label for="invFPjPersen">Persen</label><input id="invFPjPersen" inputmode="decimal" value="${pv && pv.jenis === 'lain' ? String(pv.persen).replace('.', ',') : ''}" placeholder="1,5"></div><div class="field"><label for="invFPjMode">Sifat</label><select id="invFPjMode"><option value="potong">Dipotong dari tagihan</option><option value="tambah"${pv && pv.mode === 'tambah' ? ' selected' : ''}>Ditambahkan ke tagihan</option></select></div></div>
+    <label id="invFGrossWrap" style="display:none;align-items:flex-start;gap:8px;margin:2px 0 10px;font-size:13px;cursor:pointer"><input type="checkbox" id="invFGross"${pv && pv.grossUp ? ' checked' : ''} style="width:auto;margin-top:2px"><span>Harga yang saya isi = <b>harga bersih</b> yang ingin diterima. Harga di invoice dinaikkan otomatis supaya setelah dipotong pajak, total tagihannya pas.</span></label>
     <div class="toolbar"><div class="field"><label for="invFDiskon">Diskon (Rp)</label><input id="invFDiskon" inputmode="numeric" value="${v && v.diskon ? v.diskon.toLocaleString('id-ID') : ''}" placeholder="0"></div><div class="field"><label for="invFOngkir">Ongkir (Rp)</label><input id="invFOngkir" inputmode="numeric" value="${v && v.ongkir ? v.ongkir.toLocaleString('id-ID') : ''}" placeholder="0"></div></div>
     <div class="inv-tot" id="invFTotal"></div>
     <div class="field" style="margin-top:10px"><label for="invFCatatan">Catatan untuk pelanggan</label><textarea id="invFCatatan" rows="2" placeholder="Contoh: tulisan di kue, warna dekorasi, DP minimal 50%">${esc(v ? v.catatan : '')}</textarea></div>`, v ? 'Simpan perubahan' : 'Buat invoice', async () => {
@@ -4192,20 +4250,22 @@ async function invFormInvoice(id) {
       document.getElementById('invFPel').value = pelangganId; document.getElementById('invFPelBaru').style.display = 'none';
     }
     const body = {
-      id: v ? v.id : undefined, pelangganId, jenis: hubVal('invFJenis'), tanggal: hubVal('invFTgl'), jatuhTempo: hubVal('invFTempo'),
+      id: v ? v.id : undefined, pelangganId, jenis: hubVal('invFJenis'), perihal: hubVal('invFPerihal'), tanggal: hubVal('invFTgl'), jatuhTempo: hubVal('invFTempo'), pajak: invFormPajak(),
       tanggalAcara: hubVal('invFAcara'), jamAcara: hubVal('invFJam'), pengiriman: hubVal('invFKirim'), alamatKirim: hubVal('invFAlamat'),
-      items: invForm.items.map((i) => ({ nama: i.nama, qty: Number(i.qty), harga: Number(i.harga) || 0 })), diskon: keuNum(hubVal('invFDiskon')), ongkir: keuNum(hubVal('invFOngkir')), catatan: hubVal('invFCatatan'),
+      items: invForm.items.map((i) => ({ tanggal: i.tanggal, nama: i.nama, qty: Number(i.qty), satuan: i.satuan, harga: Number(i.harga) || 0 })), diskon: keuNum(hubVal('invFDiskon')), ongkir: keuNum(hubVal('invFOngkir')), catatan: hubVal('invFCatatan'),
     };
     const r = await hubApi('/api/invoice/simpan', { method: 'POST', body });
     INV.bukaSetelah = r.invoice.id; // setelah simpan, langsung tampilkan detail invoice-nya
   }, async () => { await loadInvoice(); if (INV.bukaSetelah) { const x = INV.bukaSetelah; INV.bukaSetelah = null; invDetail(x); } });
-  invItemsRender(); invTotalRender();
+  invItemsRender();
+  ['invFPajak', 'invFPjMode', 'invFGross'].forEach((x) => document.getElementById(x).addEventListener('change', invTotalRender));
+  ['invFPjNama', 'invFPjPersen'].forEach((x) => document.getElementById(x).addEventListener('input', invTotalRender));
   keuFmtInput(document.getElementById('invFDiskon')); keuFmtInput(document.getElementById('invFOngkir'));
   document.getElementById('invFDiskon').addEventListener('input', invTotalRender);
   document.getElementById('invFOngkir').addEventListener('input', invTotalRender);
   document.getElementById('invFPel').addEventListener('change', (e) => { document.getElementById('invFPelBaru').style.display = e.target.value === '__baru' ? '' : 'none'; if (e.target.value === '__baru') document.getElementById('invNNama').focus(); });
   document.getElementById('invFKirim').addEventListener('change', (e) => { document.getElementById('invFAlamatWrap').style.display = e.target.value === 'antar' ? '' : 'none'; });
-  document.getElementById('invAddItem').addEventListener('click', () => { invForm.items.push({ nama: '', qty: '', harga: '' }); invItemsRender(); invTotalRender(); const els = document.querySelectorAll('.inv-i-nama'); els[els.length - 1].focus(); });
+  document.getElementById('invAddItem').addEventListener('click', () => { const last = invForm.items[invForm.items.length - 1] || {}; invForm.items.push({ tanggal: last.tanggal || '', nama: '', qty: last.qty || '', satuan: last.satuan || '', harga: '' }); invItemsRender(); const els = document.querySelectorAll('.inv-i-nama'); els[els.length - 1].focus(); });
 }
 // Listener baris item dipasang sekali di modal bersama (lihat catatan serupa di HPP).
 document.getElementById('hubModalBody').addEventListener('input', (e) => {
@@ -4213,12 +4273,14 @@ document.getElementById('hubModalBody').addEventListener('input', (e) => {
   const it = invForm.items[i]; if (!it) return;
   if (e.target.classList.contains('inv-i-nama')) it.nama = e.target.value;
   if (e.target.classList.contains('inv-i-qty')) it.qty = e.target.value;
+  if (e.target.classList.contains('inv-i-tgl')) it.tanggal = e.target.value;
+  if (e.target.classList.contains('inv-i-sat')) it.satuan = e.target.value;
   if (e.target.classList.contains('inv-i-harga')) { const n = keuNum(e.target.value); it.harga = n; e.target.value = n ? n.toLocaleString('id-ID') : ''; }
   invTotalRender();
 });
 document.getElementById('hubModalBody').addEventListener('click', (e) => {
   const del = e.target.closest('.inv-i-del');
-  if (del && invForm) { invForm.items.splice(Number(del.dataset.i), 1); if (!invForm.items.length) invForm.items.push({ nama: '', qty: '', harga: '' }); invItemsRender(); invTotalRender(); return; }
+  if (del && invForm) { invForm.items.splice(Number(del.dataset.i), 1); if (!invForm.items.length) invForm.items.push({ tanggal: '', nama: '', qty: '', satuan: '', harga: '' }); invItemsRender(); return; }
   const act = e.target.closest('[data-inv-act]'); if (act) { invHandleAct(act); return; }
   const pj = e.target.closest('[data-pj-act]'); if (pj) pjHandleAct(pj);
 });
@@ -4227,18 +4289,20 @@ document.getElementById('hubModalBody').addEventListener('click', (e) => {
 function invDetail(id) {
   const i = INV.data.invoice.find((x) => x.id === id); if (!i) return;
   const p = invPel(i.pelangganId);
-  const items = i.items.map((x) => `<div class="detail-row"><span>${esc(x.nama)} <span class="muted">· ${x.qty} × ${keuRp(x.harga)}</span></span><span>${keuRp(x.qty * x.harga)}</span></div>`).join('');
+  const items = i.items.map((x) => `<div class="detail-row"><span>${esc(x.nama)} <span class="muted">· ${x.qty}${x.satuan ? ' ' + esc(x.satuan) : ''} × Rp${invHarga(x.harga)}${x.tanggal ? ' · ' + invTglPendek(x.tanggal) : ''}</span></span><span>${keuRp(x.jumlah ?? Math.round(x.qty * x.harga))}</span></div>`).join('');
   const pays = i.pembayaran.map((x) => `<div class="inv-pay${x.batal ? ' batal' : ''}"><div><div class="nm">${esc(x.label)} · ${keuRp(x.jumlah)}${x.batal ? ' (dibatalkan)' : ''}</div><div class="sb">${keuTgl(x.tgl)} · ${esc(x.metode)} · ${esc((INV.data.akun.find((a) => a.id === x.akun) || {}).nama || '')}${x.batal && x.alasanBatal ? ' · ' + esc(x.alasanBatal) : ''}</div></div>${x.batal ? '' : `<button class="btn secondary small" type="button" data-inv-act="batal-bayar" data-id="${esc(i.id)}" data-pay="${esc(x.id)}">Batalkan</button>`}</div>`).join('');
   const bisaBayar = i.status !== 'batal' && i.sisa > 0;
   hubOpen(i.nomor, `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px"><div><div class="strong" style="font-size:16px">${esc(p.nama)}</div><div class="muted" style="font-size:12px">${INV_JENIS[i.jenis]}${p.telp ? ' · ' + esc(p.telp) : ''}</div></div><div>${invBadgeHtml(i)}</div></div>
+    ${i.perihal ? `<div class="detail-row"><span>Perihal</span><span style="text-align:right">${esc(i.perihal)}</span></div>` : ''}
     <div class="detail-row"><span>Tanggal invoice</span><span>${keuTgl(i.tanggal)}</span></div>
     ${i.jatuhTempo ? `<div class="detail-row"><span>Jatuh tempo</span><span>${keuTgl(i.jatuhTempo)}</span></div>` : ''}
     ${i.tanggalAcara ? `<div class="detail-row"><span>${i.pengiriman === 'antar' ? 'Diantar' : 'Diambil'}</span><span>${keuTgl(i.tanggalAcara)}${i.jamAcara ? ' ' + esc(i.jamAcara) : ''}</span></div>` : ''}
     ${i.pengiriman === 'antar' && i.alamatKirim ? `<div class="detail-row"><span>Alamat</span><span style="text-align:right">${esc(i.alamatKirim)}</span></div>` : ''}
     <h3 class="card-title" style="margin:16px 0 4px">Item</h3>${items}
     <div class="detail-row"><span>Subtotal</span><span>${keuRp(i.subtotal)}</span></div>
-    ${i.diskon ? `<div class="detail-row"><span>Diskon</span><span>-${keuRp(i.diskon)}</span></div>` : ''}${i.ongkir ? `<div class="detail-row"><span>Ongkir</span><span>${keuRp(i.ongkir)}</span></div>` : ''}
-    <div class="detail-row strong"><span>Total</span><span>${keuRp(i.total)}</span></div>
+    ${i.diskon ? `<div class="detail-row"><span>Diskon</span><span>-${keuRp(i.diskon)}</span></div>` : ''}${i.pajak && i.pajakRp ? `<div class="detail-row"><span>${esc(invPajakLabel(i.pajak))}${i.pajak.grossUp ? ' <span class="muted">(harga sudah dinaikkan)</span>' : ''}</span><span>${i.pajak.mode === 'potong' ? '-' : ''}${keuRp(i.pajakRp)}</span></div>` : ''}${i.ongkir ? `<div class="detail-row"><span>Ongkir</span><span>${keuRp(i.ongkir)}</span></div>` : ''}
+    <div class="detail-row strong"><span>Total tagihan</span><span>${keuRp(i.total)}</span></div>
+    <div class="hint" style="text-align:right;font-style:italic">${terbilang(i.total)}</div>
     <div class="detail-row"><span>Sudah dibayar</span><span class="keu-in">${keuRp(i.dibayar)}</span></div>
     ${i.status !== 'batal' ? `<div class="detail-row strong"><span>Sisa tagihan</span><span${i.sisa ? ' class="keu-out"' : ''}>${keuRp(i.sisa)}</span></div>` : `<div class="detail-row"><span>Dibatalkan</span><span>${esc(i.batal.alasan || '')}</span></div>`}
     ${i.catatan ? `<p class="hint" style="margin-top:10px">Catatan: ${esc(i.catatan)}</p>` : ''}
@@ -4279,45 +4343,85 @@ function invFormAlasan(judul, info, url, after) {
 const invWaNomor = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return d; };
 function invTeksWa(i) {
   const P = INV.data.profil, p = invPel(i.pelangganId);
-  const L = [`Halo ${p.kontak || p.nama},`, `berikut invoice *${i.nomor}* dari ${P.nama}:`, ''];
-  i.items.forEach((x) => L.push(`• ${x.qty} × ${x.nama} = ${keuRp(x.qty * x.harga)}`));
-  if (i.diskon) L.push(`Diskon: -${keuRp(i.diskon)}`); if (i.ongkir) L.push(`Ongkir: ${keuRp(i.ongkir)}`);
-  L.push(`*Total: ${keuRp(i.total)}*`);
+  const L = [`Halo ${p.kontak || p.nama},`, `berikut invoice *No. ${i.nomor}* dari ${P.nama}${i.perihal ? ` untuk ${i.perihal}` : ''}:`, ''];
+  i.items.forEach((x) => L.push(`• ${x.tanggal ? invTglPendek(x.tanggal) + ' · ' : ''}${x.nama}: ${x.qty}${x.satuan ? ' ' + x.satuan : ''} × Rp${invHarga(x.harga)} = ${keuRp(x.jumlah ?? Math.round(x.qty * x.harga))}`));
+  L.push(`Subtotal: ${keuRp(i.subtotal)}`);
+  if (i.diskon) L.push(`Diskon: -${keuRp(i.diskon)}`);
+  if (i.pajak && i.pajakRp) L.push(`${invPajakLabel(i.pajak)}: ${i.pajak.mode === 'potong' ? '-' : ''}${keuRp(i.pajakRp)}`);
+  if (i.ongkir) L.push(`Ongkir: ${keuRp(i.ongkir)}`);
+  L.push(`*Total tagihan: ${keuRp(i.total)}*`, `_(${terbilang(i.total)})_`);
   if (i.dibayar) L.push(`Sudah dibayar: ${keuRp(i.dibayar)}`, `*Sisa: ${keuRp(i.sisa)}*`);
-  if (i.tanggalAcara) L.push('', `${i.pengiriman === 'antar' ? 'Diantar' : 'Diambil'}: ${keuTgl(i.tanggalAcara)}${i.jamAcara ? ' jam ' + i.jamAcara : ''}`);
-  if (i.jatuhTempo && i.sisa) L.push(`Mohon dilunasi paling lambat ${keuTgl(i.jatuhTempo)}.`);
-  if (P.rekening && i.sisa) L.push('', 'Pembayaran ke:', P.rekening);
-  if (P.catatan) L.push('', P.catatan);
-  return L.join('\n');
+  if (i.tanggalAcara) L.push('', `${i.pengiriman === 'antar' ? 'Diantar' : 'Diambil'}: ${invTglPanjang(i.tanggalAcara)}${i.jamAcara ? ' jam ' + i.jamAcara : ''}`);
+  if (i.jatuhTempo && i.sisa) L.push(`Mohon dilunasi paling lambat ${invTglPanjang(i.jatuhTempo)}.`);
+  if (P.noRek && i.sisa) L.push('', 'Pembayaran ke:', `${P.bank} ${P.noRek}`.trim(), P.atasNama ? 'a.n. ' + P.atasNama : '', P.catatanBayar || '');
+  L.push('', 'Terima kasih 🙏');
+  return L.filter((x, k) => x !== '' || L[k - 1] !== '').join('\n');
 }
+// Cetakan mengikuti template invoice Excel Erly's: logo kiri + kop kanan, INVOICE emas,
+// blok Ditagihkan/No. Invoice/Perihal/Tanggal, tabel ungu, terbilang + total, info bank, Hormat kami.
 function invCetak(id) {
   const i = INV.data.invoice.find((x) => x.id === id); if (!i) return;
   const P = INV.data.profil, p = invPel(i.pelangganId);
-  const nl = (s) => esc(s || '').replace(/\n/g, '<br>');
+  const nl = (t) => esc(t || '').replace(/\n/g, '<br>');
   const w = window.open('', '_blank');
   if (!w) return alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak invoice.');
-  const status = i.status === 'lunas' ? '<div class="stamp">LUNAS</div>' : i.status === 'batal' ? '<div class="stamp batal">BATAL</div>' : '';
-  w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(i.nomor)} - ${esc(p.nama)}</title><style>
-    *{box-sizing:border-box} body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#2b1d26;margin:0;padding:32px;font-size:13px;line-height:1.5}
-    .wrap{max-width:760px;margin:0 auto;position:relative} .top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;border-bottom:3px solid #6b2d5c;padding-bottom:16px}
-    .logo{height:54px} .biz b{font-size:18px;color:#6b2d5c} .biz div{color:#6d5c67;font-size:12px} h1{margin:0;font-size:26px;letter-spacing:.08em;color:#6b2d5c;text-align:right} .no{text-align:right;color:#6d5c67}
-    .meta{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:20px 0} .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#8a7a84;font-weight:700} .meta td{padding:2px 10px 2px 0}
-    table.it{width:100%;border-collapse:collapse;margin-top:8px} .it th{background:#f6eef3;color:#6b2d5c;text-align:left;padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em} .it td{padding:8px;border-bottom:1px solid #eee3ea;vertical-align:top} .r,.it th.r{text-align:right;white-space:nowrap}
-    .tot{margin-left:auto;width:300px;margin-top:12px} .tot div{display:flex;justify-content:space-between;padding:4px 0} .tot .g{font-size:16px;font-weight:800;border-top:2px solid #2b1d26;margin-top:4px;padding-top:8px} .tot .s{color:#b3261e;font-weight:800}
-    .note{margin-top:22px;padding:12px 14px;background:#faf6f8;border-radius:10px} .foot{margin-top:28px;color:#6d5c67;font-size:12px;text-align:center}
-    .stamp{position:absolute;right:20px;top:120px;border:4px solid #1e8e3e;color:#1e8e3e;font-size:30px;font-weight:900;padding:4px 18px;border-radius:10px;transform:rotate(-12deg);opacity:.75} .stamp.batal{border-color:#b3261e;color:#b3261e}
-    .btns{text-align:center;margin-bottom:18px} .btns button{font:inherit;padding:10px 18px;border-radius:10px;border:0;background:#6b2d5c;color:#fff;font-weight:700;cursor:pointer}
-    @media print{body{padding:0}.btns{display:none}} @media(max-width:600px){body{padding:16px}.meta{grid-template-columns:1fr}.tot{width:100%}}
-  </style></head><body><div class="btns"><button onclick="window.print()">Cetak / Simpan PDF</button></div><div class="wrap">${status}
-    <div class="top"><div style="display:flex;gap:14px;align-items:center"><img class="logo" src="${location.origin}/logo.png" alt="" onerror="this.remove()"><div class="biz"><b>${esc(P.nama)}</b>${P.alamat ? `<div>${nl(P.alamat)}</div>` : ''}<div>${[P.telp, P.email].filter(Boolean).map(esc).join(' · ')}</div></div></div><div><h1>INVOICE</h1><div class="no">${esc(i.nomor)}</div></div></div>
-    <div class="meta"><div><div class="lbl">Ditagihkan kepada</div><b style="font-size:15px">${esc(p.nama)}</b>${p.kontak ? `<div>u.p. ${esc(p.kontak)}</div>` : ''}${p.alamat ? `<div>${nl(p.alamat)}</div>` : ''}${p.telp ? `<div>${esc(p.telp)}</div>` : ''}</div>
-      <div><table><tr><td class="lbl">Tanggal</td><td>${keuTgl(i.tanggal)}</td></tr>${i.jatuhTempo ? `<tr><td class="lbl">Jatuh tempo</td><td>${keuTgl(i.jatuhTempo)}</td></tr>` : ''}${i.tanggalAcara ? `<tr><td class="lbl">${i.pengiriman === 'antar' ? 'Diantar' : 'Diambil'}</td><td>${keuTgl(i.tanggalAcara)}${i.jamAcara ? ' · ' + esc(i.jamAcara) : ''}</td></tr>` : ''}${i.pengiriman === 'antar' && i.alamatKirim ? `<tr><td class="lbl">Alamat kirim</td><td>${nl(i.alamatKirim)}</td></tr>` : ''}</table></div></div>
-    <table class="it"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Harga</th><th class="r">Jumlah</th></tr></thead><tbody>${i.items.map((x) => `<tr><td>${esc(x.nama)}</td><td class="r">${x.qty}</td><td class="r">${keuRp(x.harga)}</td><td class="r">${keuRp(x.qty * x.harga)}</td></tr>`).join('')}</tbody></table>
-    <div class="tot"><div><span>Subtotal</span><span>${keuRp(i.subtotal)}</span></div>${i.diskon ? `<div><span>Diskon</span><span>-${keuRp(i.diskon)}</span></div>` : ''}${i.ongkir ? `<div><span>Ongkir</span><span>${keuRp(i.ongkir)}</span></div>` : ''}<div class="g"><span>Total</span><span>${keuRp(i.total)}</span></div>
-      ${i.pembayaran.filter((x) => !x.batal).map((x) => `<div><span>${esc(x.label)} (${keuTgl(x.tgl)})</span><span>-${keuRp(x.jumlah)}</span></div>`).join('')}${i.dibayar && i.status !== 'batal' ? `<div class="s"><span>Sisa tagihan</span><span>${keuRp(i.sisa)}</span></div>` : ''}</div>
-    ${i.catatan ? `<div class="note"><div class="lbl">Catatan</div>${nl(i.catatan)}</div>` : ''}
-    ${P.rekening && i.sisa && i.status !== 'batal' ? `<div class="note"><div class="lbl">Pembayaran ke</div>${nl(P.rekening)}</div>` : ''}
-    ${P.catatan ? `<div class="foot">${nl(P.catatan)}</div>` : ''}</div></body></html>`);
+  const minRows = Math.max(0, 8 - i.items.length);
+  const bayar = i.pembayaran.filter((x) => !x.batal);
+  const stamp = i.status === 'lunas' ? '<div class="stamp">LUNAS</div>' : i.status === 'batal' ? '<div class="stamp batal">BATAL</div>' : '';
+  w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ${esc(i.nomor)} - ${esc(p.nama)}</title><style>
+    @page{size:A4;margin:12mm} *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:0;padding:24px;font-size:12px}
+    .wrap{max-width:780px;margin:0 auto;position:relative} :root{--u:#6E2A63;--e:#E39B2D}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px} .logo{height:78px}
+    .kop{text-align:right;font-size:11px;line-height:1.7;color:#444} .kop b{display:block;font-size:14px;color:var(--u)}
+    h1{margin:10px 0 0;text-align:right;color:var(--e);font-size:24px;letter-spacing:.02em}
+    .garis{height:3px;background:var(--u);margin:10px 0 14px}
+    .blok{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;margin-bottom:16px}
+    .lbl{color:var(--e);font-weight:700;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px} .val{font-weight:700;font-size:13px}
+    table{width:100%;border-collapse:collapse} thead th{background:var(--u);color:#fff;text-align:left;padding:7px 6px;font-size:11px;letter-spacing:.03em}
+    tbody td{padding:6px;border-bottom:1px dotted #bbb;height:24px} .c{text-align:center} .r{text-align:right;white-space:nowrap} th.r{text-align:right}
+    .bawah{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;margin-top:16px;align-items:start}
+    .terbilang{font-style:italic} .tot div{display:flex;justify-content:space-between;padding:2px 0} .tot div span:first-child{color:#555;text-align:right;flex:1;padding-right:24px}
+    .grand{background:var(--u);color:#fff;font-weight:700;font-size:13px;padding:8px 10px !important;margin-top:6px} .grand span{color:#fff !important}
+    .sisa{color:#b3261e;font-weight:700}
+    .info{display:grid;grid-template-columns:1.2fr 1fr;margin-top:22px;border-bottom:1px solid #999}
+    .bank{background:#efedef;padding:10px 12px} .bank table td{padding:2px 0;border:0;height:auto} .bank td:first-child{width:90px;color:#444} .bank td:last-child{font-weight:700;font-size:13px}
+    .bank .cat{font-style:italic;font-size:10px;color:#555;margin-top:12px} .ttd{text-align:center;padding:10px;min-height:120px;display:flex;flex-direction:column;justify-content:space-between}
+    .foot{border-top:2px solid var(--e);margin-top:14px;padding-top:6px;text-align:center;font-style:italic;font-size:10.5px;color:var(--u)}
+    .note{margin-top:12px;font-size:11px} .stamp{position:absolute;right:10px;top:150px;border:4px solid #1e8e3e;color:#1e8e3e;font-size:28px;font-weight:900;padding:2px 16px;border-radius:8px;transform:rotate(-12deg);opacity:.7} .stamp.batal{border-color:#b3261e;color:#b3261e}
+    .btns{text-align:center;margin-bottom:16px} .btns button{font:inherit;font-size:13px;padding:10px 18px;border-radius:10px;border:0;background:#6E2A63;color:#fff;font-weight:700;cursor:pointer}
+    @media print{body{padding:0}.btns{display:none}thead th,.grand,.bank,.garis{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+    @media(max-width:600px){body{padding:12px}.blok,.bawah,.info{grid-template-columns:1fr}.logo{height:56px}}
+  </style></head><body><div class="btns"><button onclick="window.print()">Cetak / Simpan PDF</button></div><div class="wrap">${stamp}
+    <div class="top"><img class="logo" src="${location.origin}/logo.png" alt="" onerror="this.remove()"><div><div class="kop"><b>${esc(P.nama)}</b>${P.alamat ? nl(P.alamat) + '<br>' : ''}${P.telp ? 'Telp. ' + esc(P.telp) + '<br>' : ''}${P.email ? esc(P.email) : ''}</div><h1>INVOICE</h1></div></div>
+    <div class="garis"></div>
+    <div class="blok">
+      <div><div class="lbl">Ditagihkan kepada</div><div class="val">${esc(p.nama)}</div>${p.kontak ? `<div>u.p. ${esc(p.kontak)}</div>` : ''}</div>
+      <div><div class="lbl">No. Invoice</div><div class="val" style="color:var(--u)">${esc(i.nomor)}</div></div>
+      <div><div class="lbl">Perihal / Kegiatan</div><div class="val">${esc(i.perihal || '-')}</div></div>
+      <div><div class="lbl">Tanggal</div><div class="val">${invTglPanjang(i.tanggal)}</div>${i.jatuhTempo ? `<div style="margin-top:2px">Jatuh tempo: ${invTglPanjang(i.jatuhTempo)}</div>` : ''}</div>
+    </div>
+    <table><thead><tr><th class="c" style="width:34px">NO</th><th style="width:88px">TANGGAL</th><th>URAIAN</th><th class="r" style="width:62px">JUMLAH</th><th style="width:62px">SATUAN</th><th class="r" style="width:96px">HARGA (Rp)</th><th class="r" style="width:100px">TOTAL (Rp)</th></tr></thead><tbody>
+      ${i.items.map((x, k) => `<tr><td class="c">${k + 1}</td><td>${invTglPendek(x.tanggal)}</td><td>${esc(x.nama)}</td><td class="r">${x.qty}</td><td>${esc(x.satuan || '')}</td><td class="r">${invHarga(x.harga)}</td><td class="r">${(x.jumlah ?? Math.round(x.qty * x.harga)).toLocaleString('id-ID')}</td></tr>`).join('')}
+      ${'<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(minRows)}
+    </tbody></table>
+    <div class="bawah">
+      <div><div class="lbl">Terbilang</div><div class="terbilang">${terbilang(i.total)}</div>
+        ${i.tanggalAcara ? `<div class="note"><b>${i.pengiriman === 'antar' ? 'Diantar' : 'Diambil'}:</b> ${invTglPanjang(i.tanggalAcara)}${i.jamAcara ? ' · ' + esc(i.jamAcara) : ''}${i.pengiriman === 'antar' && i.alamatKirim ? '<br>' + nl(i.alamatKirim) : ''}</div>` : ''}
+        ${i.catatan ? `<div class="note"><b>Catatan:</b> ${nl(i.catatan)}</div>` : ''}</div>
+      <div class="tot"><div><span>Subtotal</span><span>${i.subtotal.toLocaleString('id-ID')}</span></div>
+        <div><span>Diskon</span><span>${i.diskon ? '-' + i.diskon.toLocaleString('id-ID') : '-'}</span></div>
+        ${i.pajak && i.pajakRp ? `<div><span>${esc(i.pajak.nama)}</span><span>${i.pajak.mode === 'potong' ? '-' : ''}${i.pajakRp.toLocaleString('id-ID')}</span></div>` : ''}
+        ${i.ongkir ? `<div><span>Ongkir</span><span>${i.ongkir.toLocaleString('id-ID')}</span></div>` : ''}
+        <div class="grand"><span style="text-align:left;padding:0">TOTAL TAGIHAN</span><span>${keuRp(i.total).replace('Rp', 'Rp ')}</span></div>
+        ${bayar.map((x) => `<div><span>${esc(x.label)} ${invTglPendek(x.tgl)}</span><span>-${x.jumlah.toLocaleString('id-ID')}</span></div>`).join('')}
+        ${bayar.length && i.status !== 'batal' ? `<div class="sisa"><span style="color:#b3261e">Sisa tagihan</span><span>${keuRp(i.sisa).replace('Rp', 'Rp ')}</span></div>` : ''}</div>
+    </div>
+    <div class="info">
+      <div class="bank"><div class="lbl">Informasi Pembayaran</div><table><tr><td>Bank</td><td>${esc(P.bank || '-')}</td></tr><tr><td>No. Rekening</td><td>${esc(P.noRek || '-')}</td></tr><tr><td>Atas Nama</td><td>${esc(P.atasNama || '-')}</td></tr></table>${P.catatanBayar ? `<div class="cat">${esc(P.catatanBayar)}</div>` : ''}</div>
+      <div class="ttd"><div>Hormat kami,</div><div style="font-weight:700">${esc(P.penandatangan || '')}</div></div>
+    </div>
+    ${P.catatan ? `<div class="foot">${esc(P.catatan)}</div>` : ''}
+  </div></body></html>`);
   w.document.close();
 }
 async function invHandleAct(act) {
@@ -4334,7 +4438,7 @@ async function invHandleAct(act) {
   if (a === 'pel-aktif') { try { await hubApi(`/api/invoice/pelanggan/${encodeURIComponent(id)}/aktif`, { method: 'POST', body: { aktif: act.dataset.aktif === '1' } }); await loadInvoice(); } catch (err) { alert(err.message); } return; }
   if (a === 'profil-simpan') {
     const msg = document.getElementById('invPMsg');
-    try { await hubApi('/api/invoice/profil', { method: 'POST', body: { nama: hubVal('invPNama'), alamat: hubVal('invPAlamat'), telp: hubVal('invPTelp'), email: hubVal('invPEmail'), rekening: hubVal('invPRek'), catatan: hubVal('invPCatatan') } }); await loadInvoice(); const m = document.getElementById('invPMsg'); if (m) m.textContent = 'Tersimpan.'; } catch (err) { msg.textContent = err.message; }
+    try { await hubApi('/api/invoice/profil', { method: 'POST', body: { nama: hubVal('invPNama'), alamat: hubVal('invPAlamat'), telp: hubVal('invPTelp'), email: hubVal('invPEmail'), bank: hubVal('invPBank'), noRek: hubVal('invPNoRek'), atasNama: hubVal('invPAtas'), catatanBayar: hubVal('invPCatBayar'), penandatangan: hubVal('invPTtd'), catatan: hubVal('invPCatatan'), nomorTerakhir: keuNum(hubVal('invPNomor')) } }); await loadInvoice(); const m = document.getElementById('invPMsg'); if (m) m.textContent = 'Tersimpan.'; } catch (err) { msg.textContent = err.message; }
   }
 }
 document.getElementById('page-invoice').addEventListener('click', (e) => {
