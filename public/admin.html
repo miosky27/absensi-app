@@ -414,7 +414,9 @@
   .inv-item input { margin:0; }
   .inv-item .sub { font-weight:700; font-size:13px; }
   .inv-tot { margin-left:auto; max-width:320px; }
-  .inv-pay { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .inv-pay { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .inv-kw { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:-2px; }
+  .inv-kw .muted { font-size:12px; flex-basis:100%; }
   .inv-pay.batal { opacity:.5; }
   .inv-pay .nm { font-weight:700; } .inv-pay .sb { font-size:12px; color:var(--muted); }
   .inv-acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
@@ -4135,6 +4137,7 @@ INV_VIEW.profil = () => {
   return `<div class="card" style="max-width:680px"><h3 class="card-title">Kop invoice</h3><p class="hint" style="margin:6px 0 14px">Tampil di kanan atas invoice, di samping logo.</p>
     ${f('invPNama', 'Nama usaha', P.nama, "Erly's Cake & Bakery")}
     ${f('invPAlamat', 'Alamat', P.alamat, 'Jl. Kapten Arya Gg 35 No. 5, Indramayu', true)}
+    ${f('invPKota', 'Kota (untuk tanggal di kwitansi)', P.kota, 'Indramayu')}
     <div class="toolbar">${f('invPTelp', 'Telepon', P.telp, '(0234) 274038')}${f('invPEmail', 'Email', P.email, 'erlyscakebakery@gmail.com')}</div></div>
   <div class="card" style="max-width:680px"><h3 class="card-title">Informasi pembayaran</h3><p class="hint" style="margin:6px 0 14px">Kotak abu-abu di bawah invoice.</p>
     <div class="toolbar">${f('invPBank', 'Bank', P.bank, 'BCA')}${f('invPNoRek', 'No. rekening', P.noRek, '3030870491')}</div>
@@ -4286,11 +4289,32 @@ document.getElementById('hubModalBody').addEventListener('click', (e) => {
 });
 
 // ---- Detail, pembayaran, cetak ----
+// Kwitansi per pembayaran (nomor KW-0001/ECB/XII/26): unduh PDF/Excel/CSV atau bagikan PDF dari HP.
+function invKwNamaFile(i, x) {
+  const bersih = (t) => String(t || '').replace(/\//g, '-').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return `Kwitansi ${bersih(x.kwNomor || i.nomor)} ${bersih(invPel(i.pelangganId).nama)}`.trim().slice(0, 120);
+}
+function invKwUrl(i, x, format) { return `/api/invoice/${encodeURIComponent(i.id)}/bayar/${encodeURIComponent(x.id)}/kwitansi?format=${format}`; }
+function invKwBtns(i, x) {
+  if (x.batal) return '';
+  const b = (f, t) => `<button class="btn secondary small" type="button" data-inv-act="kwitansi" data-format="${f}" data-id="${esc(i.id)}" data-pay="${esc(x.id)}">${t}</button>`;
+  return `<div class="inv-kw"><span class="muted">Kwitansi${x.kwNomor ? ' ' + esc(x.kwNomor) : ''}</span>${b('pdf', '<svg class="ic"><use href="#i-download"/></svg>PDF')}${b('xlsx', 'Excel')}${b('csv', 'CSV')}${invBisaBagi() ? b('bagikan', 'Bagikan') : ''}</div>`;
+}
+async function invKwBagikan(i, x, tombol) {
+  const asli = tombol.textContent; tombol.disabled = true; tombol.textContent = 'Menyiapkan…';
+  try {
+    const res = await fetch(invKwUrl(i, x, 'pdf'), { headers: authHeaders() });
+    if (!res.ok) throw new Error('Gagal membuat kwitansi.');
+    const file = new File([await res.blob()], invKwNamaFile(i, x) + '.pdf', { type: 'application/pdf' });
+    await navigator.share({ files: [file], title: 'Kwitansi ' + (x.kwNomor || i.nomor), text: `Kwitansi pembayaran ${keuRp(x.jumlah)} untuk invoice ${i.nomor} dari ${INV.data.profil.nama}` });
+  } catch (e) { if (e.name !== 'AbortError') alert(e.message); }
+  tombol.disabled = false; tombol.textContent = asli;
+}
 function invDetail(id) {
   const i = INV.data.invoice.find((x) => x.id === id); if (!i) return;
   const p = invPel(i.pelangganId);
   const items = i.items.map((x) => `<div class="detail-row"><span>${esc(x.nama)} <span class="muted">· ${x.qty}${x.satuan ? ' ' + esc(x.satuan) : ''} × Rp${invHarga(x.harga)}${x.tanggal ? ' · ' + invTglPendek(x.tanggal) : ''}</span></span><span>${keuRp(x.jumlah ?? Math.round(x.qty * x.harga))}</span></div>`).join('');
-  const pays = i.pembayaran.map((x) => `<div class="inv-pay${x.batal ? ' batal' : ''}"><div><div class="nm">${esc(x.label)} · ${keuRp(x.jumlah)}${x.batal ? ' (dibatalkan)' : ''}</div><div class="sb">${keuTgl(x.tgl)} · ${esc(x.metode)} · ${esc((INV.data.akun.find((a) => a.id === x.akun) || {}).nama || '')}${x.batal && x.alasanBatal ? ' · ' + esc(x.alasanBatal) : ''}</div></div>${x.batal ? '' : `<button class="btn secondary small" type="button" data-inv-act="batal-bayar" data-id="${esc(i.id)}" data-pay="${esc(x.id)}">Batalkan</button>`}</div>`).join('');
+  const pays = i.pembayaran.map((x) => `<div class="inv-pay${x.batal ? ' batal' : ''}"><div><div class="nm">${esc(x.label)} · ${keuRp(x.jumlah)}${x.batal ? ' (dibatalkan)' : ''}</div><div class="sb">${keuTgl(x.tgl)} · ${esc(x.metode)} · ${esc((INV.data.akun.find((a) => a.id === x.akun) || {}).nama || '')}${x.batal && x.alasanBatal ? ' · ' + esc(x.alasanBatal) : ''}</div></div>${x.batal ? '' : `<button class="btn secondary small" type="button" data-inv-act="batal-bayar" data-id="${esc(i.id)}" data-pay="${esc(x.id)}">Batalkan</button>`}${invKwBtns(i, x)}</div>`).join('');
   const bisaBayar = i.status !== 'batal' && i.sisa > 0;
   hubOpen(i.nomor, `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px"><div><div class="strong" style="font-size:16px">${esc(p.nama)}</div><div class="muted" style="font-size:12px">${INV_JENIS[i.jenis]}${p.telp ? ' · ' + esc(p.telp) : ''}</div></div><div>${invBadgeHtml(i)}</div></div>
     ${i.perihal ? `<div class="detail-row"><span>Perihal</span><span style="text-align:right">${esc(i.perihal)}</span></div>` : ''}
@@ -4448,6 +4472,14 @@ async function invBagikan(i, tombol) {
 }
 async function invHandleAct(act) {
   const a = act.dataset.invAct, id = act.dataset.id;
+  if (a === 'kwitansi') {
+    const i = INV.data.invoice.find((v) => v.id === id), x = i && i.pembayaran.find((v) => v.id === act.dataset.pay);
+    if (!x) return;
+    if (act.dataset.format === 'bagikan') return invKwBagikan(i, x, act);
+    await hubDownload(invKwUrl(i, x, act.dataset.format), invKwNamaFile(i, x) + '.' + act.dataset.format);
+    if (!x.kwNomor) { await loadInvoice(); invDetail(id); } // pembayaran lama baru saja diberi nomor kwitansi
+    return;
+  }
   if (a === 'unduh') { const i = INV.data.invoice.find((x) => x.id === id); return hubDownload(`/api/invoice/${encodeURIComponent(id)}/unduh?format=${act.dataset.format}`, invNamaFile(i) + '.' + act.dataset.format); }
   if (a === 'bagikan') return invBagikan(INV.data.invoice.find((x) => x.id === id), act);
   if (a === 'baru') return invFormInvoice();
@@ -4462,7 +4494,7 @@ async function invHandleAct(act) {
   if (a === 'pel-aktif') { try { await hubApi(`/api/invoice/pelanggan/${encodeURIComponent(id)}/aktif`, { method: 'POST', body: { aktif: act.dataset.aktif === '1' } }); await loadInvoice(); } catch (err) { alert(err.message); } return; }
   if (a === 'profil-simpan') {
     const msg = document.getElementById('invPMsg');
-    try { await hubApi('/api/invoice/profil', { method: 'POST', body: { nama: hubVal('invPNama'), alamat: hubVal('invPAlamat'), telp: hubVal('invPTelp'), email: hubVal('invPEmail'), bank: hubVal('invPBank'), noRek: hubVal('invPNoRek'), atasNama: hubVal('invPAtas'), catatanBayar: hubVal('invPCatBayar'), penandatangan: hubVal('invPTtd'), catatan: hubVal('invPCatatan'), nomorTerakhir: keuNum(hubVal('invPNomor')) } }); await loadInvoice(); const m = document.getElementById('invPMsg'); if (m) m.textContent = 'Tersimpan.'; } catch (err) { msg.textContent = err.message; }
+    try { await hubApi('/api/invoice/profil', { method: 'POST', body: { nama: hubVal('invPNama'), alamat: hubVal('invPAlamat'), kota: hubVal('invPKota'), telp: hubVal('invPTelp'), email: hubVal('invPEmail'), bank: hubVal('invPBank'), noRek: hubVal('invPNoRek'), atasNama: hubVal('invPAtas'), catatanBayar: hubVal('invPCatBayar'), penandatangan: hubVal('invPTtd'), catatan: hubVal('invPCatatan'), nomorTerakhir: keuNum(hubVal('invPNomor')) } }); await loadInvoice(); const m = document.getElementById('invPMsg'); if (m) m.textContent = 'Tersimpan.'; } catch (err) { msg.textContent = err.message; }
   }
 }
 document.getElementById('page-invoice').addEventListener('click', (e) => {

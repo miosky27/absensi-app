@@ -984,6 +984,7 @@ const keu = require('./lib/keuangan');
 const hpp = require('./lib/hpp');
 const invoice = require('./lib/invoice');
 const invoiceDok = require('./lib/invoice-dok');
+const kwitansi = require('./lib/kwitansi');
 let LOGO_PNG = null;
 try { LOGO_PNG = fs.readFileSync(path.join(__dirname, 'public', 'logo.png')); } catch (e) { /* invoice tetap jadi tanpa logo */ }
 const penjualan = require('./lib/penjualan');
@@ -3265,6 +3266,27 @@ function reasonLabelAbsen(reason) {
         if (format === 'xlsx') return kirim('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', invoiceDok.invoiceXlsx(inv, pel, profil, LOGO_PNG));
         if (format === 'csv') return kirim('text/csv; charset=utf-8', 'csv', invoiceDok.invoiceCsv(inv, pel, profil));
         return kirim('application/pdf', 'pdf', invoiceDok.invoicePdf(inv, pel, profil, LOGO_PNG));
+      }
+      // Kwitansi satu pembayaran: PDF, Excel, atau CSV. Nomor kwitansi diberikan saat pembayaran dicatat.
+      const mKw = pathName.match(/^\/api\/invoice\/([\w-]+)\/bayar\/([\w-]+)\/kwitansi$/);
+      if (mKw && req.method === 'GET') {
+        const raw = data.invoice.find((x) => x.id === mKw[1]);
+        const rawPay = raw && (raw.pembayaran || []).find((x) => x.id === mKw[2]);
+        if (!rawPay) return sendJSON(res, 404, { error: 'Pembayaran tidak ditemukan.' });
+        if (invoice.pastikanKwitansi(data, rawPay)) writeJSON(INVOICE_FILE, data);
+        const inv = invoice.ringkas(raw, keuData, hariIni);
+        const pay = inv.pembayaran.find((x) => x.id === mKw[2]);
+        const pel = data.pelanggan.find((x) => x.id === inv.pelangganId) || { nama: '' };
+        const profil = Object.assign(invoice.emptyData().profil, data.profil);
+        const k = invoice.kwitansiData(inv, pel, pay, profil);
+        const nama = kwitansi.namaFile(k), format = url.searchParams.get('format');
+        const kirim = (tipe, ext, isi) => {
+          res.writeHead(200, { 'Content-Type': tipe, 'Content-Disposition': `attachment; filename="${nama.replace(/[^\x20-\x7e]/g, '_')}.${ext}"; filename*=UTF-8''${encodeURIComponent(nama)}.${ext}` });
+          return res.end(isi);
+        };
+        if (format === 'xlsx') return kirim('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', kwitansi.kwitansiXlsx(k, LOGO_PNG));
+        if (format === 'csv') return kirim('text/csv; charset=utf-8', 'csv', kwitansi.kwitansiCsv(k));
+        return kirim('application/pdf', 'pdf', kwitansi.kwitansiPdf(k, LOGO_PNG));
       }
       if (pathName === '/api/invoice/export' && req.method === 'GET') {
         const from = url.searchParams.get('from'), to = url.searchParams.get('to');
