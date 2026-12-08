@@ -4109,7 +4109,7 @@ INV_VIEW.invoice = () => {
       <div class="field"><label for="invFStatus">Status</label><select id="invFStatus">${[['', 'Semua'], ['belum', 'Belum bayar'], ['dp', 'DP / sebagian'], ['lunas', 'Lunas'], ['telat', 'Lewat jatuh tempo'], ['batal', 'Batal']].map(([v, l]) => `<option value="${v}"${F.status === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label for="invFBulan">Bulan invoice</label><input type="month" id="invFBulan" value="${esc(F.bulan)}"></div>
       <div class="field" style="flex:1 1 200px"><label for="invFQ">Cari</label><input id="invFQ" placeholder="Nomor, pelanggan, atau item" value="${esc(F.q)}"></div>
-      <button class="btn secondary" type="button" data-inv-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button><button class="btn secondary" type="button" data-inv-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button>
+      <button class="btn secondary" type="button" data-inv-exp="pdf"><svg class="ic"><use href="#i-download"/></svg>PDF</button><button class="btn secondary" type="button" data-inv-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button><button class="btn secondary" type="button" data-inv-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button>
     </div></div>
     <div class="card"><div class="table-wrap"><table class="rtable"><thead><tr><th>Nomor</th><th>Pelanggan</th><th>Ambil / Acara</th><th class="num">Total</th><th class="num">Sisa</th><th>Status</th></tr></thead><tbody>
     ${L.length ? L.map(row).join('') : `<tr><td colspan="6" class="muted">${D.invoice.length ? 'Tidak ada invoice untuk filter ini.' : 'Belum ada invoice. Klik "Buat invoice" untuk mulai.'}</td><td class="m-card muted">${D.invoice.length ? 'Tidak ada invoice untuk filter ini.' : 'Belum ada invoice. Klik "Buat invoice" untuk mulai.'}</td></tr>`}
@@ -4310,7 +4310,11 @@ function invDetail(id) {
     <p class="hint" style="margin-top:6px">Setiap pembayaran otomatis tercatat sebagai pemasukan di Keuangan (kategori ${i.jenis === 'korporat' ? 'Pesanan korporat/acara' : 'Pre-order'}).</p>
     <div class="inv-acts">
       ${bisaBayar ? `<button class="btn" type="button" data-inv-act="bayar" data-id="${esc(i.id)}">Catat pembayaran</button>` : ''}
-      <button class="btn secondary" type="button" data-inv-act="cetak" data-id="${esc(i.id)}"><svg class="ic"><use href="#i-download"/></svg>Cetak / PDF</button>
+      <button class="btn secondary" type="button" data-inv-act="unduh" data-format="pdf" data-id="${esc(i.id)}"><svg class="ic"><use href="#i-download"/></svg>PDF</button>
+      <button class="btn secondary" type="button" data-inv-act="unduh" data-format="xlsx" data-id="${esc(i.id)}"><svg class="ic"><use href="#i-download"/></svg>Excel</button>
+      <button class="btn secondary" type="button" data-inv-act="unduh" data-format="csv" data-id="${esc(i.id)}"><svg class="ic"><use href="#i-download"/></svg>CSV</button>
+      <button class="btn secondary" type="button" data-inv-act="cetak" data-id="${esc(i.id)}">Cetak</button>
+      ${invBisaBagi() ? `<button class="btn secondary" type="button" data-inv-act="bagikan" data-id="${esc(i.id)}">Bagikan PDF</button>` : ''}
       ${p.telp ? `<button class="btn secondary" type="button" data-inv-act="wa" data-id="${esc(i.id)}">Kirim WhatsApp</button>` : ''}
       ${i.status !== 'batal' ? `<button class="btn secondary" type="button" data-inv-act="ubah" data-id="${esc(i.id)}"><svg class="ic"><use href="#i-edit"/></svg>Ubah</button>` : ''}
       ${i.status !== 'batal' && !i.dibayar ? `<button class="btn secondary" type="button" data-inv-act="batal" data-id="${esc(i.id)}">Batalkan invoice</button>` : ''}
@@ -4424,8 +4428,28 @@ function invCetak(id) {
   </div></body></html>`);
   w.document.close();
 }
+// Nama file sama dengan yang dibuat server (lib/invoice-dok.js namaFile).
+function invNamaFile(i) {
+  const bersih = (t) => String(t || '').replace(/\//g, '-').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return `Invoice ${bersih(i.nomor)} ${bersih(invPel(i.pelangganId).nama)}`.trim().slice(0, 120);
+}
+function invBisaBagi() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })); } catch { return false; }
+}
+async function invBagikan(i, tombol) {
+  const asli = tombol.textContent; tombol.disabled = true; tombol.textContent = 'Menyiapkan…';
+  try {
+    const res = await fetch(`/api/invoice/${encodeURIComponent(i.id)}/unduh?format=pdf`, { headers: authHeaders() });
+    if (!res.ok) throw new Error('Gagal membuat PDF.');
+    const file = new File([await res.blob()], invNamaFile(i) + '.pdf', { type: 'application/pdf' });
+    await navigator.share({ files: [file], title: 'Invoice ' + i.nomor, text: `Invoice ${i.nomor} dari ${INV.data.profil.nama} · total ${keuRp(i.total)}` });
+  } catch (e) { if (e.name !== 'AbortError') alert(e.message); }
+  tombol.disabled = false; tombol.textContent = asli;
+}
 async function invHandleAct(act) {
   const a = act.dataset.invAct, id = act.dataset.id;
+  if (a === 'unduh') { const i = INV.data.invoice.find((x) => x.id === id); return hubDownload(`/api/invoice/${encodeURIComponent(id)}/unduh?format=${act.dataset.format}`, invNamaFile(i) + '.' + act.dataset.format); }
+  if (a === 'bagikan') return invBagikan(INV.data.invoice.find((x) => x.id === id), act);
   if (a === 'baru') return invFormInvoice();
   if (a === 'detail') return invDetail(id);
   if (a === 'ubah') return invFormInvoice(id);

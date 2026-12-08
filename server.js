@@ -983,6 +983,9 @@ const { buildXlsx, tulisZipStream, XLSX_STYLE } = require('./lib/xlsx-write');
 const keu = require('./lib/keuangan');
 const hpp = require('./lib/hpp');
 const invoice = require('./lib/invoice');
+const invoiceDok = require('./lib/invoice-dok');
+let LOGO_PNG = null;
+try { LOGO_PNG = fs.readFileSync(path.join(__dirname, 'public', 'logo.png')); } catch (e) { /* invoice tetap jadi tanpa logo */ }
 const penjualan = require('./lib/penjualan');
 
 // ---- Koneksi baca-saja ke aplikasi kasir (kasirku-bakery) untuk rekap penjualan ----
@@ -3246,9 +3249,32 @@ function reasonLabelAbsen(reason) {
           akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), metode: keu.METODE_BAYAR,
         });
       }
+      // Unduh satu invoice: PDF (siap kirim), Excel (bergaya template, bisa diedit), atau CSV.
+      const mUnduh = pathName.match(/^\/api\/invoice\/([\w-]+)\/unduh$/);
+      if (mUnduh && req.method === 'GET') {
+        const raw = data.invoice.find((x) => x.id === mUnduh[1]);
+        if (!raw) return sendJSON(res, 404, { error: 'Invoice tidak ditemukan.' });
+        const inv = invoice.ringkas(raw, keuData, hariIni);
+        const pel = data.pelanggan.find((x) => x.id === inv.pelangganId) || { nama: '' };
+        const profil = Object.assign(invoice.emptyData().profil, data.profil);
+        const nama = invoiceDok.namaFile(inv, pel), format = url.searchParams.get('format');
+        const kirim = (tipe, ext, isi) => {
+          res.writeHead(200, { 'Content-Type': tipe, 'Content-Disposition': `attachment; filename="${nama.replace(/[^\x20-\x7e]/g, '_')}.${ext}"; filename*=UTF-8''${encodeURIComponent(nama)}.${ext}` });
+          return res.end(isi);
+        };
+        if (format === 'xlsx') return kirim('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', invoiceDok.invoiceXlsx(inv, pel, profil, LOGO_PNG));
+        if (format === 'csv') return kirim('text/csv; charset=utf-8', 'csv', invoiceDok.invoiceCsv(inv, pel, profil));
+        return kirim('application/pdf', 'pdf', invoiceDok.invoicePdf(inv, pel, profil, LOGO_PNG));
+      }
       if (pathName === '/api/invoice/export' && req.method === 'GET') {
         const from = url.searchParams.get('from'), to = url.searchParams.get('to');
         if (!keu.isDate(from) || !keu.isDate(to) || from > to) return sendJSON(res, 400, { error: 'Periode tidak valid.' });
+        if (url.searchParams.get('format') === 'pdf') {
+          const list = data.invoice.filter((i) => i.tanggal >= from && i.tanggal <= to).map((i) => invoice.ringkas(i, keuData, hariIni)).sort((a, b) => a.nomor.localeCompare(b.nomor));
+          const namaPel = (id) => (data.pelanggan.find((x) => x.id === id) || {}).nama || '';
+          res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="invoice-${from}-sd-${to}.pdf"` });
+          return res.end(invoiceDok.daftarPdf(list, namaPel, from, to, Object.assign(invoice.emptyData().profil, data.profil), LOGO_PNG));
+        }
         const sheets = invoice.tabelExport(data, keuData, from, to, { bold: XLSX_STYLE.BOLD, header: XLSX_STYLE.BOLD_UNDERLINE, total: XLSX_STYLE.BOLD_TOPBORDER }, hariIni);
         const nama = `invoice-${from}-sd-${to}`;
         if (url.searchParams.get('format') === 'csv') {

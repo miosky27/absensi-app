@@ -85,6 +85,18 @@ test('invoice lewat HTTP: pembayaran masuk ke Keuangan, batal dari Keuangan ikut
   assert.equal(list.invoice[0].status, 'belum');
   assert.equal(list.invoice[0].sisa, 1000000);
 
+  for (const [f, tipe, awal] of [['pdf', 'application/pdf', '%PDF'], ['xlsx', 'spreadsheetml', 'PK'], ['csv', 'text/csv', '\ufeff']]) {
+    assert.equal((await fetch(`${s.base}/api/invoice/${inv.body.invoice.id}/unduh?format=${f}`)).status, 401);
+    const u = await fetch(`${s.base}/api/invoice/${inv.body.invoice.id}/unduh?format=${f}`, { headers: s.auth });
+    assert.equal(u.status, 200);
+    assert.ok(u.headers.get('content-type').includes(tipe), f);
+    assert.match(u.headers.get('content-disposition'), /Invoice 0001-XII-2026 PT Maju Jaya/);
+    const isi = Buffer.from(await u.arrayBuffer());
+    assert.ok(isi.toString('utf8').startsWith(awal), f);
+  }
+  const lp = await fetch(s.base + '/api/invoice/export?from=2026-12-01&to=2026-12-31&format=pdf', { headers: s.auth });
+  assert.equal(lp.status, 200);
+  assert.equal(lp.headers.get('content-type'), 'application/pdf');
   const exp = await fetch(s.base + '/api/invoice/export?from=2026-12-01&to=2026-12-31&format=csv', { headers: s.auth });
   assert.equal(exp.status, 200);
   assert.ok((await exp.text()).includes('0001/XII/2026'));
