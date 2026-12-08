@@ -86,3 +86,18 @@ test('pembayaran lama tanpa nomor kwitansi diberi nomor saat pertama diunduh, la
   assert.match(await (await fetch(url, { headers: s.auth })).text(), /KW-0001\/ECB\/XI\/26/);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).seq.k2026, 1);
 });
+
+test('tanda tangan lewat HTTP: simpan, tampil di GET /api/invoice, dipakai kwitansi, lalu dihapus', async (t) => {
+  const s = await startHub();
+  t.after(() => s.stop());
+  const { pngContoh } = require('./helpers/png');
+  const png = 'data:image/png;base64,' + pngContoh().toString('base64');
+  assert.equal((await fetch(`${s.base}/api/invoice/ttd/invoice`, { method: 'POST', body: JSON.stringify({ png }) })).status, 401);
+  const simpan = await s.call('POST', '/api/invoice/ttd/invoice', { png });
+  assert.equal(simpan.status, 200);
+  assert.equal(simpan.body.ttd.invoice, png);
+  assert.equal((await s.call('GET', '/api/invoice')).body.ttd.invoice, png);
+  assert.equal((await s.call('POST', '/api/invoice/ttd/invoice', { png: 'data:image/png;base64,AAAA' })).status, 400);
+  const hapus = await s.call('POST', '/api/invoice/ttd/invoice/hapus', {});
+  assert.equal(hapus.body.ttd.invoice, '');
+});

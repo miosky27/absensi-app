@@ -985,6 +985,7 @@ const hpp = require('./lib/hpp');
 const invoice = require('./lib/invoice');
 const invoiceDok = require('./lib/invoice-dok');
 const kwitansi = require('./lib/kwitansi');
+const ttd = require('./lib/ttd');
 let LOGO_PNG = null;
 try { LOGO_PNG = fs.readFileSync(path.join(__dirname, 'public', 'logo.png')); } catch (e) { /* invoice tetap jadi tanpa logo */ }
 const penjualan = require('./lib/penjualan');
@@ -3248,6 +3249,7 @@ function reasonLabelAbsen(reason) {
           nomorTerakhir: invoice.nomorTerakhir(data, hariIni.slice(0, 4)), pajak: invoice.PAJAK,
           invoice: data.invoice.map((i) => invoice.ringkas(i, keuData, hariIni)),
           akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), metode: keu.METODE_BAYAR,
+          ttd: ttd.ttdDataUrl(DATA_DIR),
         });
       }
       // Unduh satu invoice: PDF (siap kirim), Excel (bergaya template, bisa diedit), atau CSV.
@@ -3263,9 +3265,9 @@ function reasonLabelAbsen(reason) {
           res.writeHead(200, { 'Content-Type': tipe, 'Content-Disposition': `attachment; filename="${nama.replace(/[^\x20-\x7e]/g, '_')}.${ext}"; filename*=UTF-8''${encodeURIComponent(nama)}.${ext}` });
           return res.end(isi);
         };
-        if (format === 'xlsx') return kirim('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', invoiceDok.invoiceXlsx(inv, pel, profil, LOGO_PNG));
+        if (format === 'xlsx') return kirim('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', invoiceDok.invoiceXlsx(inv, pel, profil, LOGO_PNG, ttd.ttdUntuk(DATA_DIR, 'invoice')));
         if (format === 'csv') return kirim('text/csv; charset=utf-8', 'csv', invoiceDok.invoiceCsv(inv, pel, profil));
-        return kirim('application/pdf', 'pdf', invoiceDok.invoicePdf(inv, pel, profil, LOGO_PNG));
+        return kirim('application/pdf', 'pdf', invoiceDok.invoicePdf(inv, pel, profil, LOGO_PNG, ttd.ttdUntuk(DATA_DIR, 'invoice')));
       }
       // Kwitansi satu pembayaran: PDF, Excel, atau CSV. Nomor kwitansi diberikan saat pembayaran dicatat.
       const mKw = pathName.match(/^\/api\/invoice\/([\w-]+)\/bayar\/([\w-]+)\/kwitansi$/);
@@ -3284,9 +3286,9 @@ function reasonLabelAbsen(reason) {
           res.writeHead(200, { 'Content-Type': tipe, 'Content-Disposition': `attachment; filename="${nama.replace(/[^\x20-\x7e]/g, '_')}.${ext}"; filename*=UTF-8''${encodeURIComponent(nama)}.${ext}` });
           return res.end(isi);
         };
-        if (format === 'xlsx') return kirim('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', kwitansi.kwitansiXlsx(k, LOGO_PNG));
+        if (format === 'xlsx') return kirim('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx', kwitansi.kwitansiXlsx(k, LOGO_PNG, ttd.ttdUntuk(DATA_DIR, 'kwitansi')));
         if (format === 'csv') return kirim('text/csv; charset=utf-8', 'csv', kwitansi.kwitansiCsv(k));
-        return kirim('application/pdf', 'pdf', kwitansi.kwitansiPdf(k, LOGO_PNG));
+        return kirim('application/pdf', 'pdf', kwitansi.kwitansiPdf(k, LOGO_PNG, ttd.ttdUntuk(DATA_DIR, 'kwitansi')));
       }
       if (pathName === '/api/invoice/export' && req.method === 'GET') {
         const from = url.searchParams.get('from'), to = url.searchParams.get('to');
@@ -3307,6 +3309,15 @@ function reasonLabelAbsen(reason) {
         return res.end(buildXlsx(sheets));
       }
       if (req.method !== 'POST') return sendJSON(res, 404, { error: 'Not found' });
+      // Tanda tangan invoice / kwitansi: simpan (PNG data URL) atau hapus. Body lebih besar dari biasanya.
+      const mTtd = pathName.match(/^\/api\/invoice\/ttd\/(invoice|kwitansi)(\/hapus)?$/);
+      if (mTtd) {
+        if (mTtd[2]) { ttd.hapusTtd(DATA_DIR, mTtd[1]); return sendJSON(res, 200, { ok: true, ttd: ttd.ttdDataUrl(DATA_DIR) }); }
+        let b;
+        try { b = JSON.parse((await readBody(req, 512 * 1024)).toString('utf8') || '{}'); } catch (e) { return sendJSON(res, 400, { error: 'Gambar tanda tangan terlalu besar.' }); }
+        const r = coba(() => ttd.simpanTtd(DATA_DIR, mTtd[1], b.png)); if (r.err) return gagal(r.err);
+        return sendJSON(res, 200, { ok: true, ttd: ttd.ttdDataUrl(DATA_DIR) });
+      }
       const body = await bacaBody();
 
       if (pathName === '/api/invoice/profil') {

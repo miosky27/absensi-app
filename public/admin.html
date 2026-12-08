@@ -415,6 +415,12 @@
   .inv-item .sub { font-weight:700; font-size:13px; }
   .inv-tot { margin-left:auto; max-width:320px; }
   .inv-pay { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .ttd-blok { border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  .ttd-judul { font-weight:800; margin-bottom:8px; }
+  canvas.ttd-pad { display:block; width:100%; max-width:480px; aspect-ratio:3/1; background:#fff; border:1.5px dashed #b9a9b6; border-radius:10px; touch-action:none; cursor:crosshair; }
+  .ttd-simpan { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .ttd-simpan img { max-height:56px; max-width:200px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:4px; }
+  .ttd-acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .inv-kw { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:-2px; }
   .inv-kw .muted { font-size:12px; flex-basis:100%; }
   .inv-pay.batal { opacity:.5; }
@@ -4130,6 +4136,97 @@ INV_VIEW.pelanggan = () => {
         <div class="rcard-actions"><button class="btn secondary" type="button" data-inv-act="pelanggan" data-id="${esc(p.id)}">Ubah</button><button class="btn secondary" type="button" data-inv-act="pel-aktif" data-id="${esc(p.id)}" data-aktif="${p.aktif === false ? '1' : '0'}">${p.aktif === false ? 'Aktifkan' : 'Nonaktifkan'}</button></div></div></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Belum ada pelanggan.</td><td class="m-card muted">Belum ada pelanggan.</td></tr>'}
     </tbody></table></div></div>`;
 };
+// ---- Tanda tangan invoice / kwitansi ----
+// Satu blok: nama, tanda tangan tersimpan (kalau ada), kotak coret (canvas 600x200), dan tombol.
+function invTtdBlok(jenis, judul, fieldNama) {
+  const ada = INV.data.ttd && INV.data.ttd[jenis];
+  const ikut = jenis === 'kwitansi' && !ada && INV.data.ttd && INV.data.ttd.invoice;
+  return `<div class="ttd-blok"><div class="ttd-judul">${judul}</div>${fieldNama}
+    <div class="field"><label>Tanda tangan ${judul.toLowerCase()}</label>
+      ${ada ? `<div class="ttd-simpan"><img src="${ada}" alt="Tanda tangan ${esc(judul)}"><span class="hint">Tersimpan</span></div>` : `<div class="hint" style="margin-bottom:6px">${ikut ? 'Belum ada, kwitansi memakai tanda tangan invoice.' : 'Belum ada tanda tangan.'}</div>`}
+      <canvas class="ttd-pad" data-ttd="${jenis}" width="600" height="200" aria-label="Kotak tanda tangan ${esc(judul)}"></canvas>
+      <div class="ttd-acts">
+        <button class="btn secondary small" type="button" data-inv-act="ttd-bersih" data-ttd="${jenis}">Bersihkan</button>
+        <button class="btn secondary small" type="button" data-inv-act="ttd-unggah" data-ttd="${jenis}">Unggah foto</button>
+        <button class="btn small" type="button" data-inv-act="ttd-simpan" data-ttd="${jenis}">Simpan tanda tangan</button>
+        ${ada ? `<button class="btn secondary small" type="button" data-inv-act="ttd-hapus" data-ttd="${jenis}">Hapus</button>` : ''}
+        <input type="file" accept="image/*" hidden data-ttd-file="${jenis}">
+      </div><div class="hint" data-ttd-msg="${jenis}"></div></div></div>`;
+}
+const TTD_PAD = { aktif: null, terakhir: null };
+function ttdTitik(cv, e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+document.getElementById('page-invoice').addEventListener('pointerdown', (e) => {
+  const cv = e.target.closest('canvas.ttd-pad'); if (!cv) return;
+  e.preventDefault(); cv.setPointerCapture(e.pointerId);
+  const ctx = cv.getContext('2d');
+  ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1b2a6b';
+  TTD_PAD.aktif = cv; TTD_PAD.terakhir = ttdTitik(cv, e); cv.dataset.isi = '1';
+  ctx.beginPath(); ctx.arc(TTD_PAD.terakhir[0], TTD_PAD.terakhir[1], 2.2, 0, Math.PI * 2); ctx.fillStyle = '#1b2a6b'; ctx.fill();
+});
+document.getElementById('page-invoice').addEventListener('pointermove', (e) => {
+  const cv = TTD_PAD.aktif; if (!cv || e.target !== cv) return;
+  const ctx = cv.getContext('2d'), p = ttdTitik(cv, e);
+  ctx.beginPath(); ctx.moveTo(TTD_PAD.terakhir[0], TTD_PAD.terakhir[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+  TTD_PAD.terakhir = p;
+});
+['pointerup', 'pointercancel'].forEach((ev) => document.getElementById('page-invoice').addEventListener(ev, () => { TTD_PAD.aktif = null; }));
+document.getElementById('page-invoice').addEventListener('change', (e) => {
+  const inp = e.target.closest('input[data-ttd-file]'); if (!inp || !inp.files[0]) return;
+  const jenis = inp.dataset.ttdFile, cv = document.querySelector(`canvas.ttd-pad[data-ttd="${jenis}"]`), msg = document.querySelector(`[data-ttd-msg="${jenis}"]`);
+  const img = new Image(), url = URL.createObjectURL(inp.files[0]);
+  img.onload = () => {
+    // Muat foto ke kotak, lalu ubah latar terang (kertas) jadi transparan dan tinta jadi gelap.
+    const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, cv.width, cv.height);
+    const sk = Math.min(cv.width / img.width, cv.height / img.height), w = img.width * sk, h = img.height * sk;
+    ctx.drawImage(img, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height), px = d.data;
+    let jum = 0, n = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0) { jum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; n++; }
+    const batas = Math.min(200, (n ? jum / n : 230) - 40);
+    for (let i = 0; i < px.length; i += 4) {
+      if (!px[i + 3]) continue;
+      const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      if (lum >= batas) { px[i + 3] = 0; continue; }
+      px[i + 3] = Math.min(255, Math.round((batas - lum) * 4));
+      px[i] = Math.round(px[i] * 0.5); px[i + 1] = Math.round(px[i + 1] * 0.5); px[i + 2] = Math.round(px[i + 2] * 0.5);
+    }
+    ctx.putImageData(d, 0, 0); cv.dataset.isi = '1'; URL.revokeObjectURL(url);
+    if (msg) msg.textContent = 'Foto dimuat. Kalau sudah pas, tekan Simpan tanda tangan.';
+  };
+  img.onerror = () => { if (msg) msg.textContent = 'Gambar tidak bisa dibaca. Coba foto lain (JPG atau PNG).'; };
+  img.src = url; inp.value = '';
+});
+// Potong ke area yang berisi coretan supaya tanda tangan tidak kecil di tengah ruang kosong.
+function ttdPotong(cv) {
+  const ctx = cv.getContext('2d'), d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+  let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const pad = 8; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(cv.width - 1, x1 + pad); y1 = Math.min(cv.height - 1, y1 + pad);
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out.toDataURL('image/png');
+}
+async function invTtdAksi(a, jenis) {
+  const cv = document.querySelector(`canvas.ttd-pad[data-ttd="${jenis}"]`), msg = document.querySelector(`[data-ttd-msg="${jenis}"]`);
+  if (a === 'ttd-bersih') { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); delete cv.dataset.isi; if (msg) msg.textContent = ''; return; }
+  if (a === 'ttd-unggah') { document.querySelector(`input[data-ttd-file="${jenis}"]`).click(); return; }
+  try {
+    if (a === 'ttd-simpan') {
+      const png = cv.dataset.isi ? ttdPotong(cv) : null;
+      if (!png) { if (msg) msg.textContent = 'Coret tanda tangan di kotak dulu, atau unggah foto.'; return; }
+      INV.data.ttd = (await hubApi(`/api/invoice/ttd/${jenis}`, { method: 'POST', body: { png } })).ttd;
+    } else if (a === 'ttd-hapus') {
+      if (!confirm('Hapus tanda tangan ' + jenis + '?')) return;
+      INV.data.ttd = (await hubApi(`/api/invoice/ttd/${jenis}/hapus`, { method: 'POST', body: {} })).ttd;
+    }
+    // Simpan isian nama yang sedang diketik supaya tidak hilang saat halaman digambar ulang.
+    const nama = { invPTtd: hubVal('invPTtd'), invPTtdKw: hubVal('invPTtdKw') };
+    invRender();
+    Object.entries(nama).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+    const m = document.querySelector(`[data-ttd-msg="${jenis}"]`); if (m) m.textContent = a === 'ttd-simpan' ? 'Tanda tangan tersimpan.' : 'Tanda tangan dihapus.';
+  } catch (err) { if (msg) msg.textContent = err.message; }
+}
 INV_VIEW.profil = () => {
   const D = INV.data, P = D.profil;
   const f = (id, label, val, ph, area) => `<div class="field"><label for="${id}">${label}</label>${area ? `<textarea id="${id}" rows="3" placeholder="${esc(ph)}">${esc(val || '')}</textarea>` : `<input id="${id}" value="${esc(val || '')}" placeholder="${esc(ph)}">`}</div>`;
@@ -4143,8 +4240,11 @@ INV_VIEW.profil = () => {
     <div class="toolbar">${f('invPBank', 'Bank', P.bank, 'BCA')}${f('invPNoRek', 'No. rekening', P.noRek, '3030870491')}</div>
     ${f('invPAtas', 'Atas nama', P.atasNama, 'ERLY PURWANINGSIH')}
     ${f('invPCatBayar', 'Catatan pembayaran', P.catatanBayar, 'Mohon cantumkan nomor invoice pada berita transfer.')}
-    ${f('invPTtd', 'Nama di bawah "Hormat kami" (opsional)', P.penandatangan, 'Kosongkan kalau ditandatangani manual')}
     ${f('invPCatatan', 'Kalimat penutup (paling bawah)', P.catatan, "Terima kasih atas kepercayaan Anda — Erly's Cake & Bakery")}</div>
+  <div class="card" style="max-width:680px"><h3 class="card-title">Nama &amp; tanda tangan</h3><p class="hint" style="margin:6px 0 14px">Tampil di bawah "Hormat kami" pada invoice dan kwitansi (PDF, Excel, dan Cetak). Tanda tangan bisa dicoret langsung dengan jari/mouse, atau unggah foto tanda tangan di kertas putih.</p>
+    ${invTtdBlok('invoice', 'Invoice', f('invPTtd', 'Nama penandatangan invoice', P.penandatangan, 'Erly Purwaningsih'))}
+    ${invTtdBlok('kwitansi', 'Kwitansi', f('invPTtdKw', 'Nama penandatangan kwitansi', P.penandatanganKw, 'Kosongkan = sama dengan invoice'))}
+    <p class="hint">Nama tersimpan lewat tombol <b>Simpan semua</b> di bawah. Tanda tangan tersimpan lewat tombol <b>Simpan tanda tangan</b> di masing-masing kotak.</p></div>
   <div class="card" style="max-width:680px"><h3 class="card-title">Penomoran</h3><p class="hint" style="margin:6px 0 14px">Format nomor: <b>0027/${bln}/${tahun}</b> — urut per tahun, bulan romawi mengikuti tanggal invoice. Isi nomor invoice terakhir yang sudah kamu pakai tahun ini supaya nomornya nyambung.</p>
     <div class="toolbar">${f('invPNomor', `Nomor terakhir tahun ${tahun}`, String(D.nomorTerakhir || 0), '26')}<div class="field"><label>Invoice berikutnya</label><div style="padding:10px 0;font-weight:800" id="invPNext">${String((D.nomorTerakhir || 0) + 1).padStart(4, '0')}/${bln}/${tahun}</div></div></div>
     <button class="btn" type="button" data-inv-act="profil-simpan">Simpan semua</button> <span class="hint" id="invPMsg"></span></div>`;
@@ -4446,7 +4546,7 @@ function invCetak(id) {
     </div>
     <div class="info">
       <div class="bank"><div class="lbl">Informasi Pembayaran</div><table><tr><td>Bank</td><td>${esc(P.bank || '-')}</td></tr><tr><td>No. Rekening</td><td>${esc(P.noRek || '-')}</td></tr><tr><td>Atas Nama</td><td>${esc(P.atasNama || '-')}</td></tr></table>${P.catatanBayar ? `<div class="cat">${esc(P.catatanBayar)}</div>` : ''}</div>
-      <div class="ttd"><div>Hormat kami,</div><div style="font-weight:700">${esc(P.penandatangan || '')}</div></div>
+      <div class="ttd"><div>Hormat kami,</div>${INV.data.ttd && INV.data.ttd.invoice ? `<img src="${INV.data.ttd.invoice}" alt="" style="max-height:60px;max-width:180px;align-self:center">` : ''}<div style="font-weight:700">${esc(P.penandatangan || '')}</div></div>
     </div>
     ${P.catatan ? `<div class="foot">${esc(P.catatan)}</div>` : ''}
   </div></body></html>`);
@@ -4472,6 +4572,7 @@ async function invBagikan(i, tombol) {
 }
 async function invHandleAct(act) {
   const a = act.dataset.invAct, id = act.dataset.id;
+  if (a.startsWith('ttd-')) return invTtdAksi(a, act.dataset.ttd);
   if (a === 'kwitansi') {
     const i = INV.data.invoice.find((v) => v.id === id), x = i && i.pembayaran.find((v) => v.id === act.dataset.pay);
     if (!x) return;
@@ -4494,7 +4595,7 @@ async function invHandleAct(act) {
   if (a === 'pel-aktif') { try { await hubApi(`/api/invoice/pelanggan/${encodeURIComponent(id)}/aktif`, { method: 'POST', body: { aktif: act.dataset.aktif === '1' } }); await loadInvoice(); } catch (err) { alert(err.message); } return; }
   if (a === 'profil-simpan') {
     const msg = document.getElementById('invPMsg');
-    try { await hubApi('/api/invoice/profil', { method: 'POST', body: { nama: hubVal('invPNama'), alamat: hubVal('invPAlamat'), kota: hubVal('invPKota'), telp: hubVal('invPTelp'), email: hubVal('invPEmail'), bank: hubVal('invPBank'), noRek: hubVal('invPNoRek'), atasNama: hubVal('invPAtas'), catatanBayar: hubVal('invPCatBayar'), penandatangan: hubVal('invPTtd'), catatan: hubVal('invPCatatan'), nomorTerakhir: keuNum(hubVal('invPNomor')) } }); await loadInvoice(); const m = document.getElementById('invPMsg'); if (m) m.textContent = 'Tersimpan.'; } catch (err) { msg.textContent = err.message; }
+    try { await hubApi('/api/invoice/profil', { method: 'POST', body: { nama: hubVal('invPNama'), alamat: hubVal('invPAlamat'), kota: hubVal('invPKota'), telp: hubVal('invPTelp'), email: hubVal('invPEmail'), bank: hubVal('invPBank'), noRek: hubVal('invPNoRek'), atasNama: hubVal('invPAtas'), catatanBayar: hubVal('invPCatBayar'), penandatangan: hubVal('invPTtd'), penandatanganKw: hubVal('invPTtdKw'), catatan: hubVal('invPCatatan'), nomorTerakhir: keuNum(hubVal('invPNomor')) } }); await loadInvoice(); const m = document.getElementById('invPMsg'); if (m) m.textContent = 'Tersimpan.'; } catch (err) { msg.textContent = err.message; }
   }
 }
 document.getElementById('page-invoice').addEventListener('click', (e) => {
