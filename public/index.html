@@ -102,8 +102,14 @@
   .jd-chip.kerja { background:var(--plum-50); color:var(--plum); }
   .jd-ket { font-size:12px; color:#5d4e58; margin-top:10px; line-height:1.5; }
   .jd-ket .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:middle; margin-right:6px; border:1px solid var(--line); }
-  .quick button { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px 8px; font-family:inherit; font-size:13px; font-weight:600; color:var(--text); display:flex; flex-direction:column; align-items:center; gap:10px; cursor:pointer; }
-  .quick .qi { width:38px; height:38px; border-radius:12px; background:var(--plum-50); color:var(--plum); display:flex; align-items:center; justify-content:center; }
+  .quick button { background:none; border:none; padding:4px 2px; font-family:inherit; font-size:12px; font-weight:700; color:var(--text); display:flex; flex-direction:column; align-items:center; gap:8px; cursor:pointer; transition:transform .12s ease; }
+  .quick button:active { transform:scale(.95); }
+  .quick .qi { width:52px; height:52px; border-radius:50%; background:var(--plum-50); color:var(--plum); display:flex; align-items:center; justify-content:center; transition:transform .12s ease; box-shadow:0 2px 6px rgba(0,0,0,.05); }
+  .quick .qi svg { width:23px; height:23px; }
+  .quick button:active .qi { transform:scale(.92); }
+  .quick .qi.c-blue { background:#e3edff; color:#2f6fed; }
+  .quick .qi.c-green { background:#e1f6ea; color:#17a05a; }
+  .quick .qi.c-amber { background:#fff2db; color:#c6870f; }
 
   /* ---- Daftar / kartu ---- */
   .list-card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:10px; }
@@ -234,9 +240,9 @@
 
       <div class="section-label">Akses Cepat</div>
       <div class="quick">
-        <button type="button" id="lihatSlipGaji"><span class="qi"><svg class="ic"><use href="#i-receipt"/></svg></span>Slip Gaji</button>
-        <button type="button" id="bukaKasbon"><span class="qi"><svg class="ic"><use href="#i-cash"/></svg></span>Kasbon</button>
-        <button type="button" id="bukaIjinCutiDash"><span class="qi"><svg class="ic"><use href="#i-calendar"/></svg></span>Izin / Cuti</button>
+        <button type="button" id="lihatSlipGaji"><span class="qi c-blue"><svg class="ic"><use href="#i-receipt"/></svg></span>Slip Gaji</button>
+        <button type="button" id="bukaKasbon"><span class="qi c-green"><svg class="ic"><use href="#i-cash"/></svg></span>Kasbon</button>
+        <button type="button" id="bukaIjinCutiDash"><span class="qi c-amber"><svg class="ic"><use href="#i-calendar"/></svg></span>Izin / Cuti</button>
         <button type="button" id="bukaJadwal"><span class="qi"><svg class="ic"><use href="#i-calendar"/></svg></span>Jadwal</button>
       </div>
     </div>
