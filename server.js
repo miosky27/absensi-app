@@ -24,7 +24,6 @@ const KASBON_PAYMENTS_FILE = path.join(DATA_DIR, 'kasbon_payments.json'); // cic
 const NOTIFICATIONS_FILE = path.join(DATA_DIR, 'notifications.json'); // pemberitahuan untuk karyawan (status cuti/kasbon dll)
 const ADMIN_NOTIFICATIONS_FILE = path.join(DATA_DIR, 'admin_notifications.json'); // pemberitahuan untuk admin (pengajuan cuti/kasbon baru)
 const JADWAL_FILE = path.join(DATA_DIR, 'jadwal.json'); // jadwal kerja bulanan (hasil upload Excel + status bagikan)
-ensureFile(JADWAL_FILE, {});
 const PAYROLL_LOCKS_FILE = path.join(DATA_DIR, 'payroll_locks.json'); // periode gaji yang sudah dikunci + hasil hitungannya
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const KEUANGAN_FILE = path.join(DATA_DIR, 'keuangan.json'); // modul Keuangan: akun kas + transaksi
@@ -41,6 +40,7 @@ function ensureFile(file, defaultValue) {
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(PHOTOS_DIR)) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
 if (!fs.existsSync(EMPLOYEE_PHOTOS_DIR)) fs.mkdirSync(EMPLOYEE_PHOTOS_DIR, { recursive: true });
+ensureFile(JADWAL_FILE, {});
 ensureFile(RECORDS_FILE, []);
 ensureFile(LEAVES_FILE, []);
 ensureFile(KASBON_FILE, []);
