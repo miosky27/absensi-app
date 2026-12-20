@@ -23,7 +23,7 @@ test('one app: POS session bridge, stock and report, no cash double posting, rol
  assert.equal((await call('GET','/api/business')).status,401);
  const hub=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
  assert.ok(hub);assert.equal((await call('GET','/pos/api/me',undefined,hub)).body.role,'Owner');
- const pos=(await call('POST','/pos/api/login',{admin:true,password:'test-only-pos-pass'})).body.token;
+ const pos=(await call('POST','/pos/api/login',{identifier:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
  assert.ok(pos);assert.equal((await call('GET','/api/business',undefined,pos)).status,401);
  const date='2026-12-20',at=Date.parse(date+'T12:30:00+07:00');
  const push=await call('POST','/pos/api/push',{ops:[
@@ -39,7 +39,7 @@ test('one app: POS session bridge, stock and report, no cash double posting, rol
  assert.equal((await call('POST','/pos/webhook/ycloud',{},hub)).status,403);
  // A POS employee must not be able to obtain Hub admin data.
  const user=await call('POST','/pos/api/users',{name:'Kasir Uji',phone:'081200000001',password:'kasir-test-pass',role:'Kasir',out:'t1'},hub);assert.equal(user.status,200);
- const cashier=(await call('POST','/pos/api/login',{phone:'081200000001',password:'kasir-test-pass'})).body.token;
+ const cashier=(await call('POST','/pos/api/login',{identifier:'+62 81200000001',password:'kasir-test-pass'})).body.token;
  assert.ok(cashier);assert.equal((await call('GET','/api/business',undefined,cashier)).status,401);assert.equal((await call('GET','/pos/api/users/list',undefined,cashier)).status,403);
  await call('POST','/api/logout',{},hub);
  assert.equal((await call('GET','/pos/api/me',undefined,hub)).status,401);
@@ -47,7 +47,7 @@ test('one app: POS session bridge, stock and report, no cash double posting, rol
 test('Hub recipe creates or links POS SKU, live cost updates, stock and historical cost preserved',async t=>{
  const {call}=await start(t,true);
  const hub=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
- const pos=(await call('POST','/pos/api/login',{admin:true,password:'test-only-pos-pass'})).body.token;
+ const pos=(await call('POST','/pos/api/login',{identifier:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
  const endpoint='/api/business/recipe-links';
  assert.equal((await call('GET',endpoint,undefined,pos)).status,401);
  const b=(await call('POST','/api/hpp/bahan',{nama:'Tepung',satuan:'gram',harga:10},hub)).body.bahan;
@@ -91,7 +91,7 @@ test('SQLite migration imports original JSON without reimporting stale legacy co
 });
 test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, shipment, receipt, replay, sale and finance',async t=>{
  const s=await start(t,true,'sqlite',dir=>{
-  fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify({adminEmail:'test@example.invalid',adminPassword:'test-only-hub-pass',locations:[{name:'Outlet Uji A',shifts:[]},{name:'Outlet Uji B',shifts:[]}],employees:[{phone:'081200000011',name:'Kasir A',status:'aktif'},{phone:'081200000012',name:'Dapur A',status:'aktif'}]}));
+  fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify({adminEmail:'test@example.invalid',adminPassword:'test-only-hub-pass',locations:[{name:'Outlet Uji A',shifts:[]},{name:'Outlet Uji B',shifts:[]}],employees:[{phone:'081200000011',name:'Kasir A',email:'kasir@example.invalid',status:'aktif'},{phone:'081200000012',name:'Dapur A',status:'aktif'}]}));
  });
  const {call}=s, hub=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;assert.ok(hub);
  const people='/api/business/people',recipe='/api/business/recipe-links',operation='/pos/api/operations';
@@ -100,7 +100,7 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal((await call('POST',people,{action:'outlet',location:'Outlet Uji A'},hub)).status,409);
  assert.equal((await call('POST',people,{action:'employee',phone:'081200000011',role:'Kasir',outlet,password:'test-cashier-password'},hub)).status,200);
  assert.equal((await call('POST',people,{action:'employee',phone:'081200000012',role:'Produksi',kitchen:'KB',password:'test-kitchen-password'},hub)).status,200);
- const cashier=(await call('POST','/pos/api/login',{phone:'081200000011',password:'test-cashier-password'})).body.token;
+ const cashier=(await call('POST','/pos/api/login',{identifier:'KASIR@example.invalid',password:'test-cashier-password'})).body.token;
  const cook=(await call('POST','/pos/api/login',{phone:'081200000012',password:'test-kitchen-password'})).body.token;
  assert.ok(cashier&&cook);
  assert.equal((await call('GET',people,undefined,cashier)).status,401);
@@ -166,4 +166,32 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  const config=(await call('GET','/api/config',undefined,hub)).body;config.employees.find(e=>e.phone==='081200000011').status='nonaktif';
  assert.equal((await call('POST','/api/config',config,hub)).status,200);
  assert.equal((await call('GET','/pos/api/me',undefined,cashier)).status,401);
+});
+
+test('POS unified credential login: email or phone, no password-only admin, scoped tokens and credential rotation',async t=>{
+ const {call}=await start(t,true,'sqlite',dir=>{
+  fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify({adminEmail:'test@example.invalid',adminPassword:'test-only-hub-pass',locations:[{name:'Outlet A',shifts:[]}],employees:[{phone:'081222222221',name:'Kasir Uji',email:'crew@example.invalid',status:'aktif'},{phone:'081222222222',name:'Crew lain',email:'other@example.invalid',status:'aktif'}]}));
+ });
+ const admin=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
+ const {body:master}=await call('POST','/api/business/people',{action:'outlet',location:'Outlet A'},admin);
+ const outlet=master.outlets[0].id;
+ assert.equal((await call('POST','/api/business/people',{action:'employee',phone:'081222222221',role:'Kasir',outlet,password:'test-crew-password'},admin)).status,200);
+ const login=(identifier,password)=>call('POST','/pos/api/login',{identifier,password});
+ const owner=await login(' TEST@example.invalid ','test-only-hub-pass');assert.equal(owner.status,200);assert.equal(owner.body.user.role,'Owner');
+ assert.equal((await call('GET','/api/config',undefined,owner.body.token)).status,401);
+ assert.equal((await call('POST','/pos/api/login',{admin:true,password:'test-only-pos-pass'})).status,401);
+ assert.equal((await login('test@example.invalid','test-only-pos-pass')).status,401);
+ const crew=await login('CREW@example.invalid','test-crew-password');assert.equal(crew.status,200);assert.equal(crew.body.user.role,'Kasir');
+ assert.equal((await login('+62 812-2222-2221','test-crew-password')).status,200);
+ assert.equal((await login('crew@example.invalid','test-only-hub-pass')).status,401);
+ assert.equal((await call('GET','/api/business/people',undefined,crew.body.token)).status,401);
+ assert.equal((await call('POST','/pos/api/me/password',{old:'test-only-hub-pass',new:'test-new-password'},owner.body.token)).status,403);
+ const cfg=(await call('GET','/api/config',undefined,admin)).body;
+ cfg.employees[1].email='crew@example.invalid';
+ assert.equal((await call('POST','/api/config',cfg,admin)).status,200);
+ assert.equal((await login('crew@example.invalid','test-crew-password')).status,401);
+ assert.equal((await login('081222222221','test-crew-password')).status,200);
+ assert.equal((await call('POST','/api/admin/profil',{email:'test@example.invalid',passwordLama:'test-only-hub-pass',passwordBaru:'test-new-hub-password',konfirmasi:'test-new-hub-password'},admin)).status,200);
+ assert.equal((await call('GET','/pos/api/me',undefined,owner.body.token)).status,401);
+ assert.equal((await login('test@example.invalid','test-new-hub-password')).status,200);
 });

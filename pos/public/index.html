@@ -213,6 +213,18 @@ body,button,input,select,textarea{font-family:"Plus Jakarta Sans",system-ui,-app
 .login .who{display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid #efe6dc;border-radius:12px;padding:12px 14px;font-size:14px}.btn.p,.btn.sm.p,.btn.a,.btn.sm.a{color:#fff}.cbar,.cclose{display:none}#cartbg{display:none;position:fixed;inset:0;background:rgba(40,15,35,.45);z-index:39}@media(max-width:1000px){ .kasir{grid-template-columns:1fr!important;height:auto;min-height:100%} .top{height:auto;min-height:56px;flex-wrap:wrap;padding:8px 16px;row-gap:6px} .top h1 small{display:none} .top .chip.dt{display:none} .menu{padding-bottom:96px} .cart{display:flex!important;position:fixed;left:86px;right:0;bottom:0;height:86vh;height:86dvh;z-index:40;border-left:0;border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.25);transform:translateY(105%);transition:transform .22s ease} body.cart-open .cart{transform:none} body.cart-open #cartbg{display:block} .cclose{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:20px 0 2px;color:var(--mut);font-size:12px;font-weight:600} .cclose:before{content:"";width:44px;height:5px;border-radius:9px;background:var(--line);display:block;position:absolute;top:8px;left:50%;transform:translateX(-50%)} .cbar{display:flex;position:fixed;top:auto;height:auto;max-height:64px;left:102px;right:16px;bottom:16px;z-index:30;align-items:center;justify-content:space-between;gap:10px;background:var(--brand);color:#fff;border-radius:16px;padding:13px 18px;font-weight:700;box-shadow:0 10px 30px rgba(112,36,100,.35)} .cbar.empty{background:#fff;color:var(--mut);border:1px solid var(--line);box-shadow:var(--sh)} .cbar small{font-weight:500;opacity:.85}}@media(max-width:760px){ .app{grid-template-columns:1fr;grid-template-rows:1fr;height:100vh;height:100dvh} .side{position:fixed;left:0;right:0;bottom:0;height:64px;flex-direction:row;justify-content:flex-start;align-items:stretch;padding:4px 6px calc(4px + env(safe-area-inset-bottom));gap:2px;overflow-x:auto;z-index:45;box-shadow:0 -4px 20px rgba(0,0,0,.18)} .side .logoimg,.side .sp{display:none} .side .nv{width:auto;min-width:62px;flex:1 0 62px;padding:6px 2px 4px;font-size:10.5px} .side .nv i{font-size:18px} .main{height:calc(100vh - 64px);height:calc(100dvh - 64px)} .top{height:auto;min-height:52px;padding:8px 12px;gap:6px;flex-wrap:wrap} .top h1{font-size:15px}.top h1 small{display:none} .top .chip{font-size:11.5px;padding:5px 9px} .top .chip.dt{display:none} .pad{padding:12px} .menu{padding:12px 12px 100px} .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .pt .im{height:64px;font-size:32px} .cart{left:0;bottom:64px;height:calc(88vh - 64px);height:calc(88dvh - 64px)} .cbar{left:12px;right:12px;bottom:76px} .ov{padding:0;align-items:end;place-items:end center} .md{border-radius:20px 20px 0 0;max-height:94vh;max-height:94dvh;width:100%} .md.w{width:100%} .mh{padding:14px 16px 8px}.mb{padding:4px 16px 14px}.mf{padding:12px 16px 16px;flex-wrap:wrap} .mf .btn{flex:1 1 auto} .toprow{gap:8px}.toprow .sp{display:none} .tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px}.tab{white-space:nowrap} .ords{grid-template-columns:1fr} .kpis,.kpis.k5,.kpis.k6{grid-template-columns:repeat(2,1fr);gap:10px} .kpi b{font-size:17px!important} .pad .card{overflow-x:auto} .pad .card table{min-width:540px} .g2,.g3{grid-template-columns:1fr!important} .row2{grid-template-columns:1fr} .search{min-width:0} .rngbar input[type=date]{width:46%}}.btn.p:disabled{opacity:.5}
 @media(max-width:1000px){.kpis.k6{grid-template-columns:repeat(2,1fr)}.kpis.k5{grid-template-columns:repeat(2,1fr)}.row2{grid-template-columns:1fr}}
 </style>
+
+<style id="posLoginStyles">
+.login .login-panel{max-width:440px;margin:0 auto;padding:28px 24px 34px;min-height:100%;display:flex;flex-direction:column;justify-content:center}
+.login .login-back{align-self:flex-start;color:#702464;font-weight:650;text-decoration:none;font-size:13px;margin-bottom:32px}
+.login .login-card{background:#fff;border:1px solid #e8dfe5;box-shadow:0 10px 34px #39223509;border-radius:20px;padding:30px}
+.login .login-card .lg{width:106px;margin:0 auto 15px}.login .login-card h1{font-size:25px;line-height:1.25;letter-spacing:-.6px;margin:0 0 6px}
+.login .login-card .sub{font-size:14px;margin-bottom:25px}.login .login-card label{font-size:13px;margin-top:17px}
+.login .login-card input{width:100%;height:51px;font-size:16px;border:1px solid #ded5dc;border-radius:10px;padding:12px;color:#30242d;background:#fff}.login .login-card input:focus{border-color:#702464;box-shadow:0 0 0 3px #70246416}
+.login .pw-wrap{position:relative}.login .pw-wrap input{padding-right:77px}.login .pw-show{position:absolute;right:7px;top:6px;height:39px;border:0;background:none;color:#702464;font-size:12px;font-weight:700;padding:0 7px;cursor:pointer}
+.login .login-card .go{border:0;cursor:pointer;margin-top:23px;height:51px;border-radius:11px;font-size:15px}.login .login-card .err{margin-top:14px}
+@media(max-width:480px){.login .login-panel{padding:24px 20px}.login .login-card{padding:25px 20px;border-radius:16px}.login .login-back{margin-bottom:21px}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -810,17 +822,20 @@ function applyPull(r){
   if(ch){const ae=document.activeElement,typing=ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&$('#view').contains(ae);if($('#ov').classList.contains('on')||typing)ON.dirty=true;else render()}
   else if(ON.dirty&&!$('#ov').classList.contains('on')){const ae=document.activeElement;if(!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))){ON.dirty=false;render()}}
 }
-const LG={step:'phone',phone:'',name:'',err:'',busy:false};
+const LG={identifier:'',err:'',busy:false};
 function loginScreen(err){
   if(err!==undefined)LG.err=err;
-  const L=$('#login'),e=LG.err?`<div class="err">${esc(LG.err)}</div>`:'';
-  const head=`<a href="/hub.html" class="lk">← Erly’s Hub</a><img class="lg" src="/pos/logo.png" alt="Erly's Cake &amp; Bakery"><h1>Masuk</h1><div class="sub">Kasir &amp; pesanan Erly's Cake &amp; Bakery</div>`;
-  let body;
-  if(LG.step==='phone')body=`<label for="lg_phone">Nomor Telepon</label><input type="tel" id="lg_phone" inputmode="numeric" autocomplete="tel" placeholder="Contoh: 081234567890" value="${esc(LG.phone)}"><button class="go" data-a="lgphone" ${LG.busy?'disabled':''}>${LG.busy?'Memeriksa…':'Lanjutkan'}</button>${e}<div class="foot"><a href="#" class="lk" data-a="lgadmin">Masuk sebagai Admin</a></div>`;
-  else if(LG.step==='pw')body=`<div class="who"><span>Halo, <b>${esc(LG.name)}</b><br><span style="color:var(--mut);font-size:12px">${esc(LG.phone)}</span></span><a href="#" class="lk" data-a="lgback">Ganti nomor</a></div><label for="lg_pw">Password</label><input type="password" id="lg_pw" autocomplete="current-password" placeholder="Password"><button class="go" data-a="lgok" ${LG.busy?'disabled':''}>${LG.busy?'Masuk…':'Masuk'}</button>${e}<div class="foot"><a href="#" class="lk" data-a="lgadmin">Masuk sebagai Admin</a></div>`;
-  else body=`<div class="who"><span><b>Admin</b><br><span style="color:var(--mut);font-size:12px">Pemilik / pengelola</span></span></div><label for="lg_pw">Password Admin</label><input type="password" id="lg_pw" autocomplete="current-password" placeholder="Password"><button class="go" data-a="lgok" ${LG.busy?'disabled':''}>${LG.busy?'Masuk…':'Masuk'}</button>${e}<div class="foot"><a href="#" class="lk" data-a="lgback">Masuk sebagai karyawan</a></div>`;
-  L.innerHTML=`<div class="in">${head}${body}</div>`;L.classList.add('on');
-  const f=$('#lg_pw')||$('#lg_phone');if(f){f.focus();f.onkeydown=ev=>{if(ev.key==='Enter')(LG.step==='phone'?H.lgphone:H.lgok)()}}
+  const L=$('#login'),e=LG.err?`<div class="err" role="alert">${esc(LG.err)}</div>`:'';
+  L.innerHTML=`<div class="login-panel"><a href="/hub.html" class="login-back">← Erly’s Hub</a><div class="login-card">
+    <img class="lg" src="/pos/logo.png" alt="Erly's Cake &amp; Bakery"><h1>POS &amp; Operasional</h1><div class="sub">Masuk ke akun Anda</div>
+    <form id="posLoginForm">
+      <label for="lg_identifier">Email atau nomor HP</label><input id="lg_identifier" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="254" placeholder="Email / 08xxxxxxxxxx" value="${esc(LG.identifier)}">
+      <label for="lg_pw">Password</label><div class="pw-wrap"><input id="lg_pw" type="password" autocomplete="current-password" maxlength="512" required placeholder="Masukkan password"><button type="button" class="pw-show" id="lg_show" aria-label="Tampilkan password">Lihat</button></div>
+      <button class="go" id="lg_submit" type="submit" ${LG.busy?'disabled':''}>${LG.busy?'Memeriksa…':'Masuk'}</button>
+      ${e}</form></div></div>`;
+  L.classList.add('on');
+  $('#posLoginForm').addEventListener('submit',ev=>{ev.preventDefault();H.lgok()});
+  $('#lg_show').addEventListener('click',()=>{const f=$('#lg_pw'),show=f.type==='password';f.type=show?'text':'password';$('#lg_show').textContent=show?'Sembunyi':'Lihat';$('#lg_show').setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password')});
 }
 function logout(expired){if(ON.hub){location.replace('/admin.html');return;}try{localStorage.removeItem('erlyshub_pos_v1_kasirku_tok')}catch(e){}ON.tok=null;ON.user=null;clearInterval(ON.poll);location.reload()}
 async function startOnline(user){
@@ -885,19 +900,20 @@ const _needApprover=needApprover;needApprover=function(cb){
 const _createOrder=createOrder;createOrder=function(...a){const n=S.orders.length;_createOrder(...a);if(S.orders.length>n){const no=S.orders[S.orders.length-1];if(!no.by){no.by=who();save()}}if(S.waRef&&S.orders.length>n){const o=S.orders[S.orders.length-1],m=(S.wa||[]).find(x=>x.id===S.waRef);if(m){m.status='diproses';m.order=o.code}S.waRef=null;S.waDraft=null;save()}};
 const _pinok=H.pinok,_oform=H.oform,_outpick=H.outpick;
 Object.assign(H,{
-  role:()=>{if(ON.on){modal(`<div class="mh"><h3>${esc(ON.user.name)}</h3><button class="btn sm" data-a="close">✕</button></div><div class="mb">Masuk sebagai <b>${ON.user.admin?'Admin':ON.user.role}</b>${ON.user.out?' di '+esc(oname(ON.user.out)):''}${ON.user.phone?' · '+esc(waTel(ON.user.phone)):''}.
+  role:()=>{if(ON.on){if(ON.user.admin){modal(`<div class="mh"><h3>${esc(ON.user.name)}</h3><button class="btn sm" data-a="close">✕</button></div><div class="mb">Masuk sebagai <b>Admin</b>.<p>Ubah password melalui pengaturan akun Manajemen Erly’s Hub.</p></div><div class="mf"><button class="btn d" data-a="logoutask">Keluar</button><div class="sp"></div><a href="/admin.html" class="btn p" style="text-decoration:none">Manajemen</a></div>`);return}modal(`<div class="mh"><h3>${esc(ON.user.name)}</h3><button class="btn sm" data-a="close">✕</button></div><div class="mb">Masuk sebagai <b>${ON.user.admin?'Admin':ON.user.role}</b>${ON.user.out?' di '+esc(oname(ON.user.out)):''}${ON.user.phone?' · '+esc(waTel(ON.user.phone)):''}.
     <h4 style="margin:16px 0 0">Ganti password</h4><label class="lbl">Password lama</label><input class="inp" id="pw_old" type="password" autocomplete="current-password"><label class="lbl">Password baru (minimal 6 karakter)</label><input class="inp" id="pw_new" type="password" autocomplete="new-password"></div><div class="mf"><button class="btn d" data-a="logoutask">Keluar</button><div class="sp"></div><button class="btn p" data-a="pwsave">Simpan password</button></div>`);return}
     const rs=['Owner','SPV','Kasir','Produksi'];S.role=rs[(rs.indexOf(S.role)+1)%rs.length];S.view=S.role==='Produksi'?'dapur':S.role==='Owner'?S.view:'kasir';save();render();toast('Peran: '+S.role+' (simulasi login)')},
   logout:()=>logout(),
   logoutask:()=>{const sh=curShift();if(!sh){logout();return}modal(`<div class="mh"><h3>Shift kamu masih terbuka</h3></div><div class="mb">Shift sejak ${fT(sh.openAt)} belum ditutup. Kalau ganti shift, <b>tutup shift dulu</b> supaya uang laci tercatat dan bisa diserahterimakan ke kasir berikutnya.</div><div class="mf"><button class="btn" data-a="logout">Keluar tanpa tutup</button><button class="btn p" data-a="shclose">Tutup shift</button></div>`)},
   outpick:d=>{if(ON.on&&S.role!=='Owner'){toast('Akun kamu terkunci di '+oname(S.out));return}_outpick(d)},
   pinok:async()=>{if(!ON.on)return _pinok();const v=($('#pin').value||'').trim();try{const r=await api('/api/verify-pin',{pin:v,out:S.out});const cb=APR;APR=null;closeModal();if(cb)cb(r.name)}catch(e){toast(e.message)}},
-  lgphone:async()=>{const v=$('#lg_phone').value.trim();LG.phone=v;if(!v){loginScreen('Isi nomor telepon dulu');return}LG.busy=true;loginScreen('');
-    try{const r=await api('/api/check-phone',{phone:v});LG.name=r.name;LG.step='pw';LG.busy=false;loginScreen('')}catch(e){LG.busy=false;loginScreen(e.message)}},
-  lgback:(d,e)=>{if(e)e.preventDefault();LG.step='phone';loginScreen('')},
-  lgadmin:(d,e)=>{if(e)e.preventDefault();LG.step='admin';loginScreen('')},
-  lgok:async()=>{const pw=($('#lg_pw')||{}).value||'';if(!pw){loginScreen('Isi password dulu');return}LG.busy=true;loginScreen('');
-    try{const r=await api('/api/login',LG.step==='admin'?{admin:true,password:pw}:{phone:LG.phone,password:pw});LG.busy=false;ON.tok=r.token;try{localStorage.setItem('erlyshub_pos_v1_kasirku_tok',r.token)}catch(e){}startOnline(r.user)}catch(e){LG.busy=false;loginScreen(e.message)}},
+  lgok:async()=>{
+    if(LG.busy)return;LG.identifier=($('#lg_identifier')||{}).value?.trim()||'';const pw=($('#lg_pw')||{}).value||'';
+    if(!LG.identifier||!pw){loginScreen('Isi email atau nomor HP dan password.');return;}
+    LG.busy=true;const btn=$('#lg_submit');btn.disabled=true;btn.textContent='Memeriksa…';const oldErr=$('#posLoginForm .err');if(oldErr)oldErr.remove();
+    try{const r=await api('/api/login',{identifier:LG.identifier,password:pw});ON.tok=r.token;try{localStorage.setItem('erlyshub_pos_v1_kasirku_tok',r.token)}catch(e){}LG.busy=false;startOnline(r.user)}
+    catch(e){LG.busy=false;loginScreen(e.message==='Failed to fetch'?'Tidak dapat terhubung ke server. Coba lagi.':e.message);$('#lg_pw').focus()}
+  },
   pwsave:async()=>{try{await api('/api/me/password',{old:$('#pw_old').value,new:$('#pw_new').value});closeModal();toast('Password diganti')}catch(e){toast(e.message)}},
   waf:d=>{S.waf=d.v;render()},
   wadone:d=>{const m=S.wa.find(x=>x.id===d.v);if(m){m.status='selesai';save();render()}},

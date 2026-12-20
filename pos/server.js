@@ -130,6 +130,11 @@ function verifyTok(t) {
   const o = JSON.parse(Buffer.from(b, 'base64url').toString()); return o.exp > Date.now() ? o : null;
 }
 const normPhone = v => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return d.length >= 9 && d.length <= 15 ? d : ''; };
+const normEmail=v=>String(v??'').trim().toLowerCase();
+const isEmail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const loginPhone=v=>/^\+?[0-9\s().-]+$/.test(v)?normPhone(v):'';
+function adminRevision(c){return c&&typeof c.password==='string'&&c.password?crypto.createHmac('sha256',SECRET).update(JSON.stringify([normEmail(c.email),c.password])).digest('hex'):null;}
+function passwordEqual(a,b){if(typeof a!=='string'||typeof b!=='string'||!a||!b)return false;const digest=v=>crypto.createHash('sha256').update(v).digest();return crypto.timingSafeEqual(digest(a),digest(b));}
 const pub = u => ({ id: u.id, name: u.name, phone: u.phone || null, role: u.role, out: u.out || null, kk: u.kk || null, admin: !!u.admin });
 const checkPw = (u, pw) => { const h = u.hash || u.pin; if (!h || !u.salt) return false; const a = Buffer.from(hashPin(pw || '', u.salt), 'hex'), b = Buffer.from(h, 'hex'); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 const setPw = (u, pw) => { u.salt = crypto.randomBytes(8).toString('hex'); u.hash = hashPin(pw, u.salt); delete u.pin; return u; };
@@ -365,17 +370,35 @@ async function route(req, res) {
   }
   if (p === '/api/login' && req.method === 'POST') {
     if (limited(ip)) return send(res, 429, { error: 'Terlalu banyak percobaan. Tunggu 1 menit.' });
-    const b = json(await readBody(req)), us = await store.users();
-    const x = b.admin ? us.find(v => v.admin) : us.find(v => v.phone && v.phone === normPhone(b.phone));
-    if (!enabledUser(x) || !checkPw(x, b.password)) { failed(ip); return send(res, 401, { error: 'Password salah' }); }
-    return send(res, 200, { token: sign({ uid: x.id, exp: Date.now() + 30 * 864e5 }), user: pub(identity(x)) });
+    const b = json(await readBody(req,16384)), us = await store.users();
+    const login=String(b.identifier??b.email??b.phone??'').trim(), pw=b.password;
+    let x=null,revision=null;
+    if(login.length<=254&&typeof pw==='string'&&pw.length<=512&&pw&&!b.admin){
+      if(isEmail(login)){
+        const email=normEmail(login),admin=options.getHubAdminCredential?.();
+        if(admin&&email===normEmail(admin.email)){
+          if(passwordEqual(pw,admin.password)){x=us.find(v=>v.admin);revision=adminRevision(admin);}
+        }else{
+          const employees=options.getHubPeople().employees.filter(e=>(e.status||'aktif').toLowerCase()==='aktif'&&normEmail(e.email)===email);
+          if(employees.length===1){
+            const ph=normPhone(employees[0].phone),matches=us.filter(v=>!v.admin&&v.hubPhone===ph&&ph&&enabledUser(v));
+            if(matches.length===1&&checkPw(matches[0],pw))x=matches[0];
+          }
+        }
+      }else{
+        const phone=loginPhone(login),matches=us.filter(v=>!v.admin&&phone&&v.phone===phone&&enabledUser(v));
+        if(matches.length===1&&checkPw(matches[0],pw))x=matches[0];
+      }
+    }
+    if(!x){failed(ip);return send(res,401,{error:'Email/nomor HP atau password salah.'});}
+    return send(res,200,{token:sign({uid:x.id,exp:Date.now()+(x.admin?7:30)*864e5,...(x.admin?{adminRevision:revision}:{})}),user:pub(identity(x))});
   }
 
   const rawToken=(req.headers.authorization || '').replace(/^Bearer /, '');
   const bridge=options.isHubAdmin && options.isHubAdmin(req);
   const tok=bridge?null:verifyTok(rawToken);
   const rawMe=bridge?(await store.users()).find(v=>v.admin):tok&&(await store.users()).find(v=>v.id===tok.uid);
-  if (!enabledUser(rawMe)) return send(res, 401, { error: 'Sesi habis atau akun dinonaktifkan' });
+  if (!enabledUser(rawMe)||(!bridge&&rawMe.admin&&(!tok.adminRevision||tok.adminRevision!==adminRevision(options.getHubAdminCredential?.())))) return send(res, 401, { error: 'Sesi habis atau akun dinonaktifkan' });
   const me=identity(rawMe);
 
   if(p==='/api/operations'){
@@ -387,7 +410,7 @@ async function route(req, res) {
   }
   if (p === '/api/me') return send(res, 200, pub(me));
   if (p === '/api/me/password' && req.method === 'POST') {
-    if(bridge) return send(res,403,{error:'Gunakan pengaturan akun Erly Hub untuk sesi ini.'});
+    if(me.admin) return send(res,403,{error:'Ubah password admin melalui pengaturan akun Manajemen Erly’s Hub.'});
     const b = json(await readBody(req));
     if (!checkPw(me, b.old)) return send(res, 401, { error: 'Password lama salah' });
     if (!b.new || String(b.new).length < 6) return send(res, 400, { error: 'Password baru minimal 6 karakter' });
