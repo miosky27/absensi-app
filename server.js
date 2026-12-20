@@ -56,33 +56,12 @@ ensureFile(INVOICE_FILE, require('./lib/invoice').emptyData());
 ensureFile(CONFIG_FILE, {
   // Beberapa lokasi kantor/cabang, masing-masing punya daftar shift sendiri.
   // Karyawan memilih sendiri shift yang mereka jalani saat absen masuk.
-  locations: [
-    {
-      name: "Yogya Jatibarang",
-      lat: -6.200000, lng: 108.316666, radiusMeters: 10, maxDistanceMeters: 50,
-      shifts: [
-        { name: "Shift 1", startTime: "08:30", endTime: "16:30" },
-        { name: "Shift 2", startTime: "12:30", endTime: "20:30" },
-        { name: "Full Day", startTime: "08:30", endTime: "20:30" },
-      ],
-    },
-    {
-      name: "Yomart Karangampel",
-      lat: -6.400000, lng: 108.416666, radiusMeters: 10, maxDistanceMeters: 50,
-      shifts: [
-        { name: "Shift 1", startTime: "07:30", endTime: "15:30" },
-      ],
-    },
-  ],
-  // Daftar karyawan: login memakai nomor telepon
-  employees: [
-    { phone: "081234567890", name: "Contoh Karyawan 1", namaDepan: "Contoh", namaBelakang: "Karyawan 1", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
-    { phone: "081234567891", name: "Contoh Karyawan 2", namaDepan: "Contoh", namaBelakang: "Karyawan 2", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
-  ],
-  adminPassword: (DATA_DIR === "/tmp/erlys-staging-data" && process.env.ADMIN_EMAIL === "staging@example.invalid" && process.env.STAGING_ADMIN_PASSWORD) || process.env.ADMIN_PASSWORD || "admin123",
-  adminEmail: process.env.ADMIN_EMAIL || "f.yazid27@gmail.com",
+  locations: [],
+  employees: [],
+  adminPassword: (DATA_DIR === '/tmp/erlys-staging-data' && process.env.ADMIN_EMAIL === 'staging@example.invalid' && process.env.STAGING_ADMIN_PASSWORD) || process.env.ADMIN_PASSWORD || crypto.randomBytes(32).toString('base64url'),
+  adminEmail: process.env.ADMIN_EMAIL || "admin@example.invalid",
   workStartTime: "08:00", // fallback kalau record lama tidak punya data shift
-  reportEmail: "f.yazid27@gmail.com",
+  reportEmail: process.env.REPORT_EMAIL || "",
   // ---- Pengaturan perhitungan gaji ----
   uangMakanPerHari: 7000, // per hari masuk
   uangTransportPerHari: 5000, // per hari masuk
@@ -160,7 +139,7 @@ function migrateConfig(config) {
     if (config[key] === undefined) { config[key] = gajiDefaults[key]; changed = true; }
   }
   // Config lama (sebelum login admin pakai email) belum punya field ini.
-  if (config.adminEmail === undefined) { config.adminEmail = "f.yazid27@gmail.com"; changed = true; }
+  if (config.adminEmail === undefined) { config.adminEmail = process.env.ADMIN_EMAIL || "admin@example.invalid"; changed = true; }
   if (changed || typeof config.officeLat === 'number') writeJSON(CONFIG_FILE, config);
   return config;
 }
@@ -1001,6 +980,11 @@ const embeddedPos = POS_ENABLED ? require('./pos/server')({
   waVerify:process.env.POS_WA_VERIFY_TOKEN,
   waAppSecret:process.env.POS_WA_APP_SECRET,
   ycSecret:process.env.POS_YCLOUD_WEBHOOK_SECRET,
+  getHubRecipes:()=>{
+    const data=readJSON(HPP_FILE);
+    return data.produk.map(p=>({id:p.id,name:p.nama,active:p.aktif!==false,
+      cost:p.resep.every(r=>data.bahan.some(b=>b.id===r.bahanId&&b.aktif!==false))?hpp.hitungHpp(data,p).hppPerUnit:null}));
+  },
   isHubAdmin:req=>isValidAdminToken(bearerToken(req))
 }) : null;
 
@@ -1231,6 +1215,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     if(pathName==='/api/pos-status'&&req.method==='GET')return sendJSON(res,200,{enabled:!!embeddedPos});
+    if(pathName==='/api/business/recipe-links'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      if(!embeddedPos)return sendJSON(res,503,{error:'POS belum aktif.'});
+      if(req.method==='GET')return sendJSON(res,200,await embeddedPos.recipeMaster());
+      if(req.method==='POST'){
+        const b=JSON.parse((await readBody(req,8192)).toString('utf8')||'{}');
+        if(b.action==='create'){try{return sendJSON(res,200,await embeddedPos.createRecipeProduct(b));}catch(e){return sendJSON(res,e.status||500,{error:e.status?e.message:'Gagal membuat produk.'});}}
+        if(typeof b.productId!=='string'||!(b.recipeId===null||typeof b.recipeId==='string'))return sendJSON(res,400,{error:'Produk dan resep wajib dipilih.'});
+        try{return sendJSON(res,200,await embeddedPos.setRecipeLink(b.productId,b.recipeId));}catch(e){return sendJSON(res,e.status||500,{error:e.status?e.message:'Gagal menyimpan hubungan resep.'});}
+      }
+      return sendJSON(res,405,{error:'Method not allowed'});
+    }
     // Business snapshot: existing financial books and payment flows, never sum POS twice.
     if(pathName==='/api/business'&&req.method==='GET'){
       if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});

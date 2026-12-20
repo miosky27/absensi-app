@@ -8,14 +8,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const ADMIN_EMAIL = 'f.yazid27@gmail.com';
-const ADMIN_PASSWORD = 'admin123';
+const ADMIN_EMAIL = 'test@example.invalid';
+const ADMIN_PASSWORD = 'test-only-hub-pass';
 
 async function startServer() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-hpp-'));
   const port = await portKosong();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) },
+    env: { ...process.env, ADMIN_EMAIL: 'test@example.invalid', ADMIN_PASSWORD: 'test-only-hub-pass', DATA_DIR: dataDir, PORT: String(port) },
     stdio: 'ignore',
   });
   const base = `http://127.0.0.1:${port}`;

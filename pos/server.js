@@ -298,7 +298,7 @@ async function route(req, res) {
   }
   if (p === '/api/pull') {
     const since = parseInt(u.searchParams.get('since') || '0', 10) || 0;
-    const r = await store.since(since); r.meta = await store.meta(); return send(res, 200, r);
+    const r = await store.since(since); r.changes=r.changes.filter(c=>c.col!==linkCol); r.meta = await store.meta(); r.hubCosts=(await recipeMaster()).costs; return send(res, 200, r);
   }
   if (p === '/api/push' && req.method === 'POST') {
     const b = json(await readBody(req)); if (!validOps(b.ops)) return send(res, 400, { error: 'ops tidak valid' });
@@ -356,6 +356,49 @@ async function route(req, res) {
   return send(res, 404, { error: 'not found' });
 }
 
+// Hub owns recipe definitions. POS retains its own SKU, selling price and stock.
+const linkCol='hubRecipeLinks';
+let masterQueue=Promise.resolve();
+async function recipeMaster(){
+  await ready;
+  const recipes=options.getHubRecipes ? options.getHubRecipes() : [];
+  const [products,raw]=await Promise.all([store.list('products'),store.get(linkCol,'main')]);
+  const links=Array.isArray(raw?.links)?raw.links:[];
+  const costs=Object.fromEntries(links.filter(l=>products.some(p=>p.id===l.productId&&(!p.src||p.src==='sendiri'))).map(l=>{
+    const recipe=recipes.find(r=>r.id===l.recipeId);
+    return [l.productId,{recipeId:l.recipeId,cost:recipe?.active&&Number.isFinite(recipe.cost)&&recipe.cost>0?recipe.cost:null}];
+  }));
+  return {recipes,products:products.map(p=>({id:p.id,name:p.name,price:p.price,active:p.active!==false,source:p.src||'sendiri'})),links,costs};
+}
+function setRecipeLink(productId,recipeId){
+  const run=masterQueue.then(async()=>{
+    const m=await recipeMaster();
+    const product=m.products.find(p=>p.id===productId);
+    const recipe=m.recipes.find(r=>r.id===recipeId&&r.active&&r.cost>0);
+    if(!product||product.source!=='sendiri')throw Object.assign(new Error('Pilih produk produksi sendiri yang valid.'),{status:400});
+    if(recipeId!==null&&!recipe)throw Object.assign(new Error('Resep aktif dengan HPP positif diperlukan.'),{status:400});
+    if(recipeId!==null&&m.links.some(l=>l.recipeId===recipeId&&l.productId!==productId))throw Object.assign(new Error('Resep sudah terhubung dengan produk lain.'),{status:409});
+    const links=m.links.filter(l=>l.productId!==productId);
+    if(recipeId!==null)links.push({productId,recipeId});
+    if(JSON.stringify(links)!==JSON.stringify(m.links))await store.apply([{col:linkCol,id:'main',data:{links}}]);
+    return recipeMaster();
+  });
+  masterQueue=run.catch(()=>{});return run;
+}
+function createRecipeProduct(b){
+  const run=masterQueue.then(async()=>{
+    const m=await recipeMaster(),r=m.recipes.find(r=>r.id===b.recipeId&&r.active&&r.cost>0);
+    const price=Number(b.price);
+    if(!r||!Number.isSafeInteger(price)||price<=0||!['basah','roti','cake','kering','minum','paket','lain'].includes(b.category)||!['KB','RT'].includes(b.kitchen))throw Object.assign(new Error('Pilih resep, dapur, kategori dan harga jual yang valid.'),{status:400});
+    if(m.links.some(l=>l.recipeId===r.id)||m.products.some(p=>p.name.trim().toLowerCase()===r.name.trim().toLowerCase()))throw Object.assign(new Error('Nama atau resep sudah ada. Gunakan hubungan ke produk yang sudah dibuat.'),{status:409});
+    const id='hub-'+crypto.createHash('sha256').update(r.id).digest('hex').slice(0,24);
+    if(m.products.some(p=>p.id===id))throw Object.assign(new Error('Produk sudah ada. Hubungkan kembali resep tersebut.'),{status:409});
+    const product={id,name:r.name,price,cat:b.category,k:b.kitchen,e:'🍞',bg:'#f9eadb',src:'sendiri',po:b.po===true,active:true};
+    await store.apply([{col:'products',id,data:product},{col:linkCol,id:'main',data:{links:[...m.links,{productId:id,recipeId:r.id}]}}]);
+    return recipeMaster();
+  });
+  masterQueue=run.catch(()=>{});return run;
+}
 async function salesReport(from,to) {
   await ready;
   const valid=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s;
@@ -380,6 +423,7 @@ async function businessReport(from,to) {
   const report=await salesReport(from,to),t0=Date.parse(from+'T00:00:00+07:00'),t1=Date.parse(to+'T23:59:59.999+07:00');
   const [history,waste,returns,products,stockDocs,hppDoc]=await Promise.all([store.rangeAt('history',t0,t1),store.rangeAt('waste',t0,t1),store.rangeAt('returns',t0,t1),store.list('products'),store.stockEntries(),store.get('hpp','main')]);
   const hm=hppDoc&&!hppDoc.demo?hppDoc.m||{}:{};
+  const {costs}=await recipeMaster();
   const productsById=new Map(products.map(p=>[p.id,p]));
   const ids=new Map(),shops=new Map(report.outlets.map(x=>[x.id,{id:x.id,nama:x.n,receipts:0,sales:0,po:0,refund:0}]));
   const shop=id=>{if(!shops.has(id))shops.set(id,{id,nama:id||'Tidak diketahui',receipts:0,sales:0,po:0,refund:0});return shops.get(id)};
@@ -389,7 +433,7 @@ async function businessReport(from,to) {
   for(const h of history.filter(x=>!x.demo))for(const item of h.items||[]){
     const p=productsById.get(item.id),q=Number(item.qty)||0,price=Number(item.price ?? p?.price)||0;
     const z=ids.get(item.id)||{id:item.id,nama:item.name||p?.name||item.id,qty:0,grossItems:0,estimatedCost:0,missingCostQty:0};
-    const cost=Number(item.hpp ?? hm[item.id] ?? p?.cost);
+    const cost=Number(Object.hasOwn(item,'hpp')?item.hpp:Object.hasOwn(costs,item.id)?costs[item.id].cost:hm[item.id]??p?.cost);
     z.qty+=q;z.grossItems+=q*price;
     if(Number.isFinite(cost)&&cost>0)z.estimatedCost+=q*cost;else z.missingCostQty+=q;
     ids.set(item.id,z);
@@ -399,5 +443,5 @@ async function businessReport(from,to) {
   return {receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
 }
 const ready=(async()=>{ await store.init(); await ensureOwner(); })();
-return {ready,route,salesReport,businessReport};
+return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct};
 };

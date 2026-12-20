@@ -347,7 +347,7 @@ const PSL={lunas:'Lunas',dp:'DP',belum:'Belum bayar'};
 const allSent=o=>Object.values(o.kst).every(v=>v==='sent');
 function ostate(o){if(o.status==='done')return['Sudah diambil','gray'];if(o.status==='cancel')return['Dibatalkan','gray'];if(allSent(o))return[o.type==='ck'?'Siap diambil di '+KIT[o.ck].s:'Siap diambil di toko','lunas'];if(Object.values(o.kst).some(v=>v!=='new'))return['Sedang diproduksi','info'];return['Menunggu produksi','acc']}
 const pickTs=o=>new Date(o.pick.d+'T'+o.pick.t).getTime();
-const hpp=id=>{const p=PR_ALL[id];if(p&&p.src&&p.src!=='sendiri'&&p.cost>0)return p.cost;return (S.hpp&&S.hpp[id])||0};
+const hpp=id=>{const p=PR_ALL[id];if(p&&p.src&&p.src!=='sendiri'&&p.cost>0)return p.cost;if(S.hubCosts&&Object.hasOwn(S.hubCosts,id))return S.hubCosts[id].cost||0;return (S.hpp&&S.hpp[id])||0};
 const canSpv=()=>S.role==='SPV'||S.role==='Owner';
 const isAllowed=v=>({Owner:['kasir','pesanan','wa','dapur','stok','retur','laporan','produk','promo','hpp','setelan'],SPV:['kasir','pesanan','wa','stok','retur','laporan'],Kasir:['kasir','pesanan','stok','retur'],Produksi:['dapur','wa']}[S.role]||[]).includes(v);
 
@@ -476,7 +476,7 @@ function report(){
   const WL=S.waste.filter(w=>(w.where==='ck'?f==='all':inF(w.out))&&inR(w.at)),wasteVal=WL.reduce((s,w)=>s+w.val,0),wReason={},wPlace={};
   WL.forEach(w=>{wReason[w.reason]=(wReason[w.reason]||0)+w.val;const k=wLoc(w);wPlace[k]=(wPlace[k]||0)+w.val});
   const rev=H.reduce((s,h)=>s+h.sub-h.disc,0)+DO.reduce((s,o)=>s+o.t.sub-o.t.disc,0);
-  const cogs=H.reduce((s,h)=>s+h.items.reduce((a,i)=>a+hpp(i.id)*i.qty,0),0)+DO.reduce((s,o)=>s+o.items.reduce((a,i)=>a+hpp(i.id)*i.qty,0),0);
+  const cogs=H.reduce((s,h)=>s+h.items.reduce((a,i)=>a+(Object.hasOwn(i,'hpp')?(i.hpp||0):hpp(i.id))*i.qty,0),0)+DO.reduce((s,o)=>s+o.items.reduce((a,i)=>a+hpp(i.id)*i.qty,0),0);
   const gross=rev-cogs-wasteVal-rloss-refunds/(1+S.cfg.tax/100);
   const promoBy={};H.forEach(h=>(h.promos||[]).forEach(x=>promoBy[x.name]=(promoBy[x.name]||0)+x.amt));DO.forEach(o=>(o.t.promos||[]).forEach(x=>promoBy[x.name]=(promoBy[x.name]||0)+x.amt));
   const SH=(S.shifts||[]).filter(x=>inF(x.out)&&inR(x.openAt)).sort((a,b)=>b.openAt-a.openAt);
@@ -657,7 +657,7 @@ function finishPay(){
   if(k==='retail'){
     const cart=S.cart,t=totals(cart.items,cart.disc),lines=normLines(P.lines,t.total);
     cart.items.forEach(i=>S.stock[S.out][i.id]=Math.max(0,S.stock[S.out][i.id]-i.qty));
-    const h={id:nid('h'),no:'#'+pad(++S.seq).padStart(4,'0'),out:S.out,items:cart.items.map(i=>({id:i.id,name:PR[i.id].name,qty:i.qty,price:PR[i.id].price})),...t,pays:lines,change:Math.max(0,pd-t.total),at:Date.now(),by:who()};
+    const h={id:nid('h'),no:'#'+pad(++S.seq).padStart(4,'0'),out:S.out,items:cart.items.map(i=>({id:i.id,name:PR[i.id].name,qty:i.qty,price:PR[i.id].price,hpp:hpp(i.id)||null})),...t,pays:lines,change:Math.max(0,pd-t.total),at:Date.now(),by:who()};
     S.history.push(h);S.cart={mode:'retail',items:[],disc:null};save();render();showReceipt(h);
   }else if(k==='po'){
     const due=P.due,lines=normLines(P.lines,due);const ch=Math.max(0,pd-due);createOrder(lines,ch);
@@ -730,8 +730,8 @@ function vRetur(){
   ${S.hppDemo?'<div class="note">Nilai kerugian memakai HPP contoh. Isi HPP asli di menu Produk → Harga Pokok (Admin).</div>':''}<div class="ords">${cards||'<div class="card cd" style="grid-column:1/-1;text-align:center;color:var(--mut)">Tidak ada data</div>'}</div></div>`;
 }
 function vHpp(){
-  const rows=PR_RAW.map(r=>PR[r[0]]).map(p=>{const h=hpp(p.id),m=p.price-h,pc=p.price?Math.round(m/p.price*100):0;return `<tr><td>${p.e} <b>${esc(p.name)}</b></td><td><span class="bd gray">${KIT[p.k].s}</span></td><td style="text-align:right">${rp(p.price)}</td><td style="text-align:right"><input class="stk" style="width:100px" type="number" min="0" id="h_${p.id}" value="${h||''}" placeholder="0"></td><td style="text-align:right;color:${m<0?'var(--bad)':'var(--ink)'}">${rp(m)}</td><td style="text-align:right;color:var(--mut)">${h?pc+'%':'–'}</td></tr>`}).join('');
-  return `<div class="pad">${S.hppDemo?'<div class="note">⚠️ Angka HPP di bawah masih <b>contoh</b>. Ganti dengan HPP asli kamu, lalu klik Simpan. Waste, retur, dan estimasi laba kotor memakai angka ini.</div>':''}
+  const rows=PR_RAW.map(r=>PR[r[0]]).map(p=>{const h=hpp(p.id),m=p.price-h,pc=p.price?Math.round(m/p.price*100):0;return `<tr><td>${p.e} <b>${esc(p.name)}</b></td><td><span class="bd gray">${KIT[p.k].s}</span></td><td style="text-align:right">${rp(p.price)}</td><td style="text-align:right"><input class="stk" style="width:100px" type="number" min="0" id="h_${p.id}" value="${h||''}" placeholder="0" ${S.hubCosts&&Object.hasOwn(S.hubCosts,p.id)?'disabled title="HPP dari resep Erly Hub"':''}></td><td style="text-align:right;color:${m<0?'var(--bad)':'var(--ink)'}">${rp(m)}</td><td style="text-align:right;color:var(--mut)">${h?pc+'%':'–'}</td></tr>`}).join('');
+  return `<div class="pad"><div class="note">HPP terhubung dengan resep Erly Hub dikelola di Manajemen → Dashboard Bisnis. HPP kosong berarti biaya belum tersedia.</div>${S.hppDemo?'<div class="note">⚠️ Angka HPP di bawah masih <b>contoh</b>. Ganti dengan HPP asli kamu, lalu klik Simpan. Waste, retur, dan estimasi laba kotor memakai angka ini.</div>':''}
   <div class="g2" style="grid-template-columns:2fr 1fr;align-items:start"><div class="card"><table><tr><th>Produk</th><th>Dapur</th><th style="text-align:right">Harga jual</th><th style="text-align:right">HPP / pcs</th><th style="text-align:right">Margin</th><th style="text-align:right">%</th></tr>${rows}</table><div style="padding:14px;text-align:right"><button class="btn p" data-a="hppsave">Simpan HPP</button></div></div>
   <div class="card cd"><h3>Tempel dari spreadsheet</h3><div class="sm" style="color:var(--mut);font-size:12px;margin-bottom:8px">Tempel dua kolom: nama produk (sama persis dengan di POS) lalu HPP. Satu produk per baris, dipisah tab, titik koma, atau koma.</div><textarea class="inp" id="h_paste" rows="10" placeholder="Lemper Ayam&#9;3500&#10;Roti Tawar&#9;9000"></textarea><button class="btn" style="width:100%;margin-top:10px" data-a="hppparse">Terapkan ke tabel</button></div></div></div>`;
 }
@@ -755,9 +755,9 @@ Object.assign(H,{
   retack:d=>{const r=S.returns.find(x=>x.id===d.v);r.ack=r.ack||{};r.ack[S.kk]=true;save();render();toast('Retur diterima di '+KIT[S.kk].s)},
   wckopen:()=>drawWck(),
   wckok:()=>{let n=0,val=0;const reason=$('#wc_reason').value,note=$('#wc_note').value;PR_RAW.filter(r=>r[6]===S.kk).forEach(r=>{const e=$('#wq_'+r[0]),v=e?Math.floor(Number(e.value)||0):0;if(v>0){addWaste('ck',S.kk,r[0],v,reason,note);val+=v*hpp(r[0]);n++}});save();closeModal();render();toast(n?'Waste produksi dicatat · '+rp(val):'Tidak ada perubahan')},
-  hppsave:()=>{PR_RAW.forEach(r=>{const e=$('#h_'+r[0]);if(e)S.hpp[r[0]]=Math.max(0,Math.round(Number(e.value)||0))});S.hppDemo=false;save();render();toast('HPP disimpan')},
+  hppsave:()=>{PR_RAW.forEach(r=>{const e=$('#h_'+r[0]);if(e&&!e.disabled)S.hpp[r[0]]=Math.max(0,Math.round(Number(e.value)||0))});S.hppDemo=false;save();render();toast('HPP disimpan')},
   hppparse:()=>{const t=$('#h_paste').value,by={};PR_RAW.forEach(r=>by[r[1].toLowerCase().trim()]=r[0]);let ok=0,miss=[];
-    t.split(String.fromCharCode(10)).forEach(line=>{if(!line.trim())return;const parts=line.split(/[\t;,]/).map(x=>x.trim()).filter(x=>x!=='');if(parts.length<2){miss.push(line.trim());return}const name=parts[0].toLowerCase(),num=Number(parts[parts.length-1].replace(/[^0-9]/g,''));const id=by[name];if(id&&num>=0){const e=$('#h_'+id);if(e){e.value=num;ok++}}else miss.push(parts[0])});
+    t.split(String.fromCharCode(10)).forEach(line=>{if(!line.trim())return;const parts=line.split(/[\t;,]/).map(x=>x.trim()).filter(x=>x!=='');if(parts.length<2){miss.push(line.trim());return}const name=parts[0].toLowerCase(),num=Number(parts[parts.length-1].replace(/[^0-9]/g,''));const id=by[name];if(id&&num>=0){const e=$('#h_'+id);if(e&&!e.disabled){e.value=num;ok++}else miss.push(parts[0])}else miss.push(parts[0])});
     toast(ok+' produk terisi'+(miss.length?' · '+miss.length+' tidak cocok: '+miss.slice(0,3).join(', ')+(miss.length>3?'…':''):'')+' — klik Simpan HPP')},
   savecfg:()=>{const c=S.cfg;c.biz=$('#s_biz').value||c.biz;c.outlets.forEach((o,i)=>o.n=$('#s_o'+i).value||o.n);c.tax=Math.max(0,Math.min(10,Number($('#s_tax').value)||0));c.pin=($('#s_pin').value||'').trim()||c.pin;save();render();toast('Setelan disimpan')}
 });
@@ -786,6 +786,7 @@ async function syncNow(){
 }
 function applyPull(r){
   let ch=0;
+  if(r.hubCosts&&JSON.stringify(S.hubCosts||{})!==JSON.stringify(r.hubCosts)){S.hubCosts=r.hubCosts;ch++}
   for(const c of r.changes){
     if(c.col==='stock'){const [o,k]=c.id.split(':');if(!S.stock[o])continue;const pend=(S.stock[o][k]||0)-(ON.stk[c.id]||0),q=c.data?c.data.q:0;if(ON.stk[c.id]!==q)ch++;ON.stk[c.id]=q;S.stock[o][k]=q+pend}
     else if(c.col==='cfg'){if(c.data){const loc=JSON.stringify(S.cfg)!==ON.snap.cfg&&ON.snap.cfg;const j=JSON.stringify(c.data);if(!loc&&ON.snap.cfg!==j){S.cfg=c.data;ON.snap.cfg=j;ch++}}}
@@ -923,7 +924,7 @@ function drawPF(){
   <label class="lbl">Nama produk</label><input class="inp" id="pf_name" value="${esc(p.name)}" placeholder="mis. Roti Coklat Keju">
   <label class="lbl">Sumber produk</label><div class="ops">${[['sendiri','🏭 Produksi sendiri'],['beli','🛒 Beli dari supplier'],['titip','🤝 Titip jual']].map(([k,n])=>`<button class="op ${(p.src||'sendiri')===k?'on':''}" data-a="pfsrc" data-v="${k}">${n}</button>`).join('')}</div>
   ${(p.src||'sendiri')!=='sendiri'?`<div class="row2"><div><label class="lbl">${p.src==='titip'?'Penitip':'Supplier'}</label><select class="inp" id="pf_sup"><option value="">— pilih —</option>${S.suppliers.filter(x=>x.type===p.src).map(x=>`<option value="${x.id}" ${p.sup===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select><a href="#" data-a="spedit" data-v="" style="font-size:12px;color:var(--brand);font-weight:600">+ ${p.src==='titip'?'penitip':'supplier'} baru</a></div><div><label class="lbl">${p.src==='titip'?'Harga setor ke penitip / pcs':'Harga beli / pcs'}</label><input class="inp" id="pf_cost" type="number" min="0" step="100" value="${p.cost||''}" oninput="pfMg()"></div></div>`:''}
-  <div class="row2"><div><label class="lbl">Harga jual (Rp)</label><input class="inp" id="pf_price" type="number" min="0" step="500" value="${p.price||''}" oninput="pfMg()"></div>${(p.src||'sendiri')==='sendiri'?`<div><label class="lbl">HPP / pcs (opsional)</label><input class="inp" id="pf_hpp" type="number" min="0" step="100" value="${p._hpp!=null?esc(p._hpp):(p.id&&hpp(p.id)?hpp(p.id):'')}"></div>`:`<div><label class="lbl">Margin toko</label><div class="inp" id="pf_mg" style="background:var(--bg)">${p.price&&p.cost?rp(p.price-p.cost)+' ('+Math.round((p.price-p.cost)/p.price*100)+'%)':'–'}</div></div>`}</div>
+  <div class="row2"><div><label class="lbl">Harga jual (Rp)</label><input class="inp" id="pf_price" type="number" min="0" step="500" value="${p.price||''}" oninput="pfMg()"></div>${(p.src||'sendiri')==='sendiri'?`<div><label class="lbl">HPP / pcs (opsional)</label><input class="inp" id="pf_hpp" ${S.hubCosts&&Object.hasOwn(S.hubCosts,p.id)?'disabled title="HPP dari resep Erly Hub"':''} type="number" min="0" step="100" value="${p._hpp!=null?esc(p._hpp):(p.id&&hpp(p.id)?hpp(p.id):'')}"></div>`:`<div><label class="lbl">Margin toko</label><div class="inp" id="pf_mg" style="background:var(--bg)">${p.price&&p.cost?rp(p.price-p.cost)+' ('+Math.round((p.price-p.cost)/p.price*100)+'%)':'–'}</div></div>`}</div>
   <div class="row2"><div><label class="lbl">Kategori</label><select class="inp" id="pf_cat">${CATS.filter(c=>c.id!=='all').map(c=>`<option value="${c.id}" ${p.cat===c.id?'selected':''}>${c.e} ${c.n}</option>`).join('')}</select></div>
   <div><label class="lbl">${(p.src||'sendiri')==='sendiri'?'Dibuat di':'Masuk lewat'}</label><select class="inp" id="pf_k">${Object.entries(KIT).map(([k,v])=>`<option value="${k}" ${p.k===k?'selected':''}>${esc(v.n)}</option>`).join('')}</select></div></div>
   <label class="lbl">Gambar produk</label><div style="display:flex;gap:14px;align-items:center">
@@ -947,7 +948,7 @@ Object.assign(H,{
     PF.src=PF.src||'sendiri';if(PF.src!=='sendiri'){if(!PF.sup){toast('Pilih '+(PF.src==='titip'?'penitip':'supplier'));return}if(!(PF.cost>0)){toast('Isi '+(PF.src==='titip'?'harga setor':'harga beli'));return}PF._hpp=null}else{delete PF.sup;delete PF.cost}
     if(PF._img!==undefined){if(PF._img&&ON.on){try{const r=await api('/api/img',{data:PF._img});PF.img=r.url}catch(e){toast('Gagal upload gambar: '+e.message);return}}else PF.img=PF._img||''}delete PF._img;
     const isNew=!PF.id;if(isNew)PF.id=nid('p');const h=PF._hpp;delete PF._hpp;PF.name=nm;
-    if(h!=null&&h!==''){S.hpp[PF.id]=Math.max(0,Math.round(Number(h)||0))}
+    if(h!=null&&h!==''&&!(S.hubCosts&&Object.hasOwn(S.hubCosts,PF.id))){S.hpp[PF.id]=Math.max(0,Math.round(Number(h)||0))}
     const i=S.products.findIndex(x=>x.id===PF.id);if(i>=0)S.products[i]={...PF};else S.products.push({...PF});
     PF=null;save();closeModal();render();toast(isNew?'Produk ditambahkan':'Produk diperbarui')},
   pftoggle:d=>{const p=S.products.find(x=>x.id===d.v);if(!p)return;p.active=p.active===false;save();render();toast(p.active?'Produk diaktifkan':'Produk dinonaktifkan')},

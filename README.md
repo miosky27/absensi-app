@@ -74,4 +74,13 @@ tier hosting menghapus disk saat restart — kalau mau data permanen, pastikan p
   HPP per item merupakan perkiraan jika harga pokok historis tidak tersedia.
 - Reset data POS dan webhook tanpa secret dinonaktifkan. Hak akses POS lama belum merupakan RBAC
   lengkap lintas seluruh dokumen; jangan lakukan cutover sebelum review peran, sinkronisasi,
-  backup, dan uji penerimaan. Belum ada pemetaan otomatis resep HPP Hub ke master produk POS.
+  backup, dan uji penerimaan.
+- Dashboard Bisnis → Hubungkan resep & produk: admin dapat memilih resep aktif dan
+  menghubungkannya ke SKU produksi sendiri yang sudah ada, atau membuat SKU baru dengan
+  harga jual, kategori, dapur, dan jenis pesanan yang diisi manual. Hub menjadi sumber HPP
+  produk terhubung; POS mendapat biaya per unit (bukan detail resep atau data HR) saat pull.
+  HPP yang tidak valid ditampilkan kosong; struk retail baru menyimpan snapshot HPP,
+  struk lama tetap estimasi. Melepas hubungan mengembalikan HPP manual sebelumnya.
+- Belum ada pemetaan persediaan bahan baku, outlet/akun pegawai, atau integrasi database
+  fisik tunggal. Pencatatan keuangan tetap melalui rekonsiliasi penjualan eksplisit agar
+  tidak tercatat ganda, bukan posting otomatis setiap struk.
