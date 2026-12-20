@@ -1,8 +1,28 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#412338"><title>Erly's Hub</title>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f5f2"><title>Erly's Hub</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f0f3;color:#392c34;font:16px system-ui,sans-serif;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px}
-main{width:100%;max-width:600px}header{text-align:center;padding:30px 20px 25px;background:#412338;color:#fff;border-radius:18px 18px 0 0}header img{width:108px;height:auto}h1{margin:10px 0 0;font-size:25px;letter-spacing:-.5px}
-nav{display:grid;gap:12px;padding:20px;background:#fff;border:1px solid #e5dbe1;border-top:none;border-radius:0 0 18px 18px}a.card{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:67px;padding:16px 18px;border-radius:12px;text-decoration:none;color:#392c34;border:1px solid #e5dbe1;background:#fff;font-weight:650;transition:background .15s,border-color .15s}a.card:hover,a.card:focus-visible{background:#f8f1f7;border-color:#70365f;outline:2px solid #70365f;outline-offset:2px}.arrow{font-size:22px;color:#70365f;font-weight:400;line-height:1}a[aria-disabled=true]{pointer-events:none;opacity:.45}.note{color:#756571;font-size:13px;margin:0 0 6px}.note[hidden]{display:none}
-@media(max-width:480px){body{padding:18px}header{padding:28px 16px 22px}nav{padding:16px}}
-</style></head><body><main><header><img src="/logo-white.png" alt="Erly's Cake &amp; Bakery"><h1>Erly's Hub</h1></header><nav aria-label="Pilih aplikasi"><a class="card" href="/admin.html">Manajemen <span class="arrow" aria-hidden="true">›</span></a><a class="card" id="posLink" href="/pos/" aria-disabled="true" tabindex="-1">POS &amp; Operasional <span class="arrow" aria-hidden="true">›</span></a><a class="card" href="/">Karyawan <span class="arrow" aria-hidden="true">›</span></a><p class="note" id="posNotice" hidden>POS belum tersedia pada lingkungan ini.</p></nav></main><script>fetch('/api/pos-status').then(r=>r.json()).then(d=>{const pos=document.getElementById('posLink');if(d.enabled){pos.removeAttribute('aria-disabled');pos.removeAttribute('tabindex')}document.getElementById('posNotice').hidden=!!d.enabled}).catch(()=>{document.getElementById('posNotice').hidden=false})</script></body></html>
+:root{--brand:#702464;--ink:#30242d;--line:#e8dfe5;--surface:#fff;--muted:#796d75}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:32px 24px;background:#f8f5f2;color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:100%;max-width:870px}header{text-align:center;margin-bottom:36px}header img{display:block;width:132px;height:auto;margin:0 auto 14px}h1{margin:0;font-size:32px;font-weight:750;letter-spacing:-1.3px}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:38px;min-height:180px;padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);text-decoration:none;box-shadow:0 5px 16px #3b203b06;transition:border-color .15s,background .15s,transform .15s}
+.card:hover{border-color:#b885af;transform:translateY(-2px)}.card:focus-visible{outline:3px solid #ad74a6;outline-offset:3px}.card:active{transform:none;background:#f9f2f8}
+.label{font-size:17px;font-weight:700;letter-spacing:-.2px}.arrow{position:absolute;right:20px;top:27px;color:var(--muted);font-size:23px;line-height:1}
+.tile{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#f4eaf2;color:var(--brand)}
+.tile svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.card[aria-disabled=true]{pointer-events:none;opacity:.5}.note{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px}.note[hidden]{display:none}
+@media(max-width:650px){body{padding:24px 20px}main{max-width:420px}header{margin-bottom:30px}header img{width:118px}h1{font-size:28px}nav{grid-template-columns:1fr;gap:12px}.card{flex-direction:row;align-items:center;justify-content:flex-start;gap:15px;min-height:88px;padding:16px 18px 16px 16px;border-radius:14px}.arrow{position:static;margin-left:auto}.label{font-size:16px}.tile{width:48px;height:48px;flex:none}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body><main><header><img src="/logo.png" alt="Erly's Cake &amp; Bakery"><h1>Erly's Hub</h1></header>
+<nav aria-label="Pilih aplikasi">
+<a class="card" href="/admin.html"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 16v-4m5 4V8m5 8v-6"/></svg></span><span class="label">Manajemen</span><span class="arrow" aria-hidden="true">›</span></a>
+<a class="card" id="posLink" href="/pos/" aria-disabled="true" tabindex="-1"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="7" rx="1.5"/><path d="M7 10l-3 6v4h16v-4l-3-6M4 16h16M10 18h4"/></svg></span><span class="label">POS &amp; Operasional</span><span class="arrow" aria-hidden="true">›</span></a>
+<a class="card" href="/"><span class="tile" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span><span class="label">Karyawan</span><span class="arrow" aria-hidden="true">›</span></a>
+<p class="note" id="posNotice" hidden>POS belum tersedia pada lingkungan ini.</p>
+</nav></main>
+<script>fetch('/api/pos-status').then(r=>r.json()).then(d=>{const pos=document.getElementById('posLink');if(d.enabled){pos.removeAttribute('aria-disabled');pos.removeAttribute('tabindex')}document.getElementById('posNotice').hidden=!!d.enabled}).catch(()=>{document.getElementById('posNotice').hidden=false})</script>
+</body></html>

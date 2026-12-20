@@ -995,7 +995,8 @@ const embeddedPos = POS_ENABLED ? require('./pos/server')({
   waAppSecret:process.env.POS_WA_APP_SECRET,
   ycSecret:process.env.POS_YCLOUD_WEBHOOK_SECRET,
   getHubHpp:()=>readJSON(HPP_FILE),
-  getHubPeople:()=>{const c=migrateConfig(readJSON(CONFIG_FILE));return {locations:c.locations.map(l=>({name:l.name})),employees:c.employees.map(e=>({name:e.name,phone:e.phone,position:e.position,location:e.lokasiKerja,status:e.status||'aktif'}))}},
+  getHubPeople:()=>{const c=migrateConfig(readJSON(CONFIG_FILE));return {locations:c.locations.map(l=>({name:l.name})),employees:c.employees.map(e=>({name:e.name,phone:e.phone,email:e.email||'',position:e.position,location:e.lokasiKerja,status:e.status||'aktif'}))}},
+  getHubAdminCredential:()=>{const c=readJSON(CONFIG_FILE);return {email:c.adminEmail,password:c.adminPassword}},
   getHubRecipes:()=>{
     const data=readJSON(HPP_FILE);
     return data.produk.map(p=>({id:p.id,name:p.nama,active:p.aktif!==false,
