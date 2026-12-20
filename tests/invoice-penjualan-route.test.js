@@ -19,7 +19,7 @@ const LAPORAN = {
   poPays: [], refunds: [],
 };
 
-function kasirPalsu() {
+function kasirPalsu(mode = 'normal') {
   return new Promise((ok) => {
     const srv = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
@@ -28,14 +28,16 @@ function kasirPalsu() {
       const from = u.searchParams.get('from'), to = u.searchParams.get('to');
       const t0 = wib(from + 'T00:00:00'), t1 = wib(to + 'T23:59:59');
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(Object.assign({}, LAPORAN, { from, to, struk: LAPORAN.struk.filter((s) => s.at >= t0 && s.at <= t1) })));
+      if (mode === 'invalid') return res.end('{}');
+      const kirim = () => res.end(JSON.stringify(Object.assign({}, LAPORAN, { from, to, struk: LAPORAN.struk.filter((s) => s.at >= t0 && s.at <= t1) })));
+      if (mode === 'slow') setTimeout(kirim, 100); else kirim();
     });
     srv.listen(0, '127.0.0.1', () => ok(srv));
   });
 }
 
 async function startHub(env) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-inv-'));
+  const dataDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-inv-')), 'new-data');
   const port = await portKosong();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), ...env }, stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
@@ -145,4 +147,32 @@ test('rekap penjualan lewat HTTP: belum tersambung, token salah, lalu tersambung
   const r2 = await s.call('GET', '/api/penjualan?from=2026-12-01&to=2026-12-01&segar=1');
   assert.equal(r2.body.perHari[0].catat, 'sudah');
   assert.deepEqual(Object.keys(r2.body.petaAkun).sort(), ['QRIS', 'Tunai']);
+});
+
+test('HTTP: laporan kasir rusak tidak tampil nol dan tidak mencatat transaksi', async (t) => {
+  const kasir = await kasirPalsu('invalid');
+  t.after(() => kasir.close());
+  const s = await startHub({ KASIRKU_URL: 'http://127.0.0.1:' + kasir.address().port, KASIRKU_REPORT_TOKEN: TOKEN });
+  t.after(() => s.stop());
+  const r = await s.call('GET', '/api/penjualan?from=2026-12-01&to=2026-12-01');
+  assert.equal(r.status, 502);
+  assert.match(r.body.error, /tidak valid/);
+  const c = await s.call('POST', '/api/penjualan/catat', { tgl: '2026-12-01', akun: {} });
+  assert.equal(c.status, 502);
+  assert.equal((await s.call('GET', '/api/keuangan')).body.trx.length, 0);
+});
+test('HTTP: dua pencatatan bersamaan tidak menggandakan penjualan', async (t) => {
+  const kasir = await kasirPalsu('slow');
+  t.after(() => kasir.close());
+  const s = await startHub({ KASIRKU_URL: 'http://127.0.0.1:' + kasir.address().port, KASIRKU_REPORT_TOKEN: TOKEN });
+  t.after(() => s.stop());
+  await s.call('POST', '/api/keuangan/akun', { nama: 'Kas Tunai', saldoAwal: 0 });
+  const kas = (await s.call('GET', '/api/keuangan')).body.akun[0].id;
+  const body = { tgl: '2026-12-01', akun: { Tunai: kas, QRIS: kas } };
+  const hasil = await Promise.all([s.call('POST', '/api/penjualan/catat', body), s.call('POST', '/api/penjualan/catat', body)]);
+  assert.ok(hasil.every((r) => r.status === 200));
+  assert.equal(hasil.reduce((n, r) => n + r.body.dibuat, 0), 2);
+  const data = (await s.call('GET', '/api/keuangan')).body;
+  assert.equal(data.trx.length, 2);
+  assert.equal(data.akun[0].saldo, 80000);
 });

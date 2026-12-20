@@ -98,3 +98,38 @@ test('export rekap', () => {
   assert.ok(csv.includes('Rekap Penjualan 2026-12-01 s.d. 2026-12-02'));
   assert.ok(csv.includes('Toko Pusat'));
 });
+
+test('validasiReport: nol transaksi valid, tetapi respons kosong atau periode keliru ditolak', () => {
+  const kosong = { from: report.from, to: report.to, outlets: [], struk: [], poPays: [], refunds: [] };
+  assert.equal(pj.validasiReport(kosong, report.from, report.to), kosong);
+  assert.throws(() => pj.validasiReport({}, report.from, report.to), /tidak valid/);
+  assert.throws(() => pj.validasiReport({ ...report, to: '2026-12-03' }, report.from, report.to), /tidak valid/);
+  assert.throws(() => pj.validasiReport({ ...report, refunds: [{ at: 0, refund: 5 }] }, report.from, report.to), /tidak valid/);
+  assert.throws(() => pj.validasiReport({ ...report, struk: [{ ...report.struk[0], total: '36000' }] }, report.from, report.to), /tidak valid/);
+});
+test('perubahan metode yang sudah dicatat tetap konflik meskipun total hari sama', () => {
+  const kd = keu.emptyData();
+  kd.akun.push({ id: 'kas', nama: 'Kas', saldoAwal: 0 }, { id: 'bank', nama: 'Bank', saldoAwal: 0 });
+  const akun = { Tunai: 'kas', QRIS: 'bank', 'E-wallet': 'bank', Transfer: 'bank', refund: 'kas' };
+  const tgl = '2026-12-01';
+  pj.catat(kd, report, tgl, akun);
+  const berubah = { ...report, struk: report.struk.map((x) => x.no === '#1' ? { ...x, pays: [{m:'cash',a:26000},{m:'qris',a:10000}] } : x) };
+  assert.equal(pj.rekap(berubah, kd).perHari[0].catat, 'selisih');
+  const snapshot = JSON.stringify(kd);
+  assert.throws(() => pj.catat(kd, berubah, tgl, akun), /berbeda/);
+  assert.equal(JSON.stringify(kd), snapshot);
+  const cek = pj.periksaCatatan(kd, tgl, pj.rencanaCatat(berubah, tgl));
+  assert.equal(cek.konflik.length, 2);
+  for (const x of cek.konflik) x.batal = true;
+  assert.equal(pj.catat(kd, berubah, tgl, akun).dibuat.length, 2);
+  assert.equal(pj.rekap(berubah, kd).perHari[0].catat, 'sudah');
+});
+test('hari yang hilang dari laporan masih tampil sebagai selisih', () => {
+  const kd = keu.emptyData();
+  kd.akun.push({ id:'kas', nama:'Kas', saldoAwal:0 });
+  pj.catat(kd, report, '2026-12-02', { Tunai:'kas' });
+  const kosong = { ...report, struk: [], poPays: [], refunds: [] };
+  const day = pj.rekap(kosong, kd).perHari.find((d) => d.tgl === '2026-12-02');
+  assert.equal(day.catat, 'selisih');
+  assert.equal(day.tercatat, 10000);
+});
