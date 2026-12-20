@@ -452,7 +452,16 @@
   }
 </style>
 
-</head>
+<style>
+[hidden]{display:none!important}
+.biz-stack{display:grid;gap:14px}.biz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.biz-value{font-size:22px;font-weight:800;letter-spacing:-.3px;overflow-wrap:anywhere}
+.biz-filter{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.biz-filter .field{flex:1;min-width:130px;margin:0}
+.biz-record{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eee}.biz-record:last-child{border:0}
+.biz-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.biz-links button{text-align:left;min-height:47px;white-space:normal}
+.biz-bar{height:7px;border-radius:5px;background:#ede6eb;overflow:hidden;margin:7px 0}.biz-bar i{height:100%;display:block;background:#70365f}
+@media(max-width:600px){.biz-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.biz-value{font-size:17px}.biz-grid .card{padding:12px}.biz-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head>
 <body>
 
 <!-- Ikon garis (dipakai lewat <use href="#i-...">) -->
@@ -515,6 +524,8 @@
     <nav class="sidebar">
       <div class="sidebar-logo"><img src="/logo-white.png" alt="Erly's Cake & Bakery" /></div>
       <div class="side-item active" data-page="dashboard"><svg class="ic"><use href="#i-dashboard"/></svg><span>Dashboard</span></div>
+      <div class="side-item desktop-only" data-page="bisnis"><svg class="ic"><use href="#i-chart"/></svg><span>Dashboard Bisnis</span></div>
+      <div class="side-item desktop-only" data-pos-open="kasir" hidden><svg class="ic"><use href="#i-wallet"/></svg><span>POS / Kasir</span></div>
       <div class="side-item desktop-only" data-page="keuangan"><svg class="ic"><use href="#i-wallet"/></svg><span>Keuangan</span><span class="side-badge" id="sideBadgeKeu"></span></div>
       <div class="side-item desktop-only" data-page="penjualan"><svg class="ic"><use href="#i-chart"/></svg><span>Penjualan</span></div>
       <div class="side-item desktop-only" data-page="invoice"><svg class="ic"><use href="#i-invoice"/></svg><span>Invoice</span><span class="side-badge" id="sideBadgeInv"></span></div>
@@ -560,6 +571,7 @@
         <div class="page-head">
           <div><h2 class="page-title">Dashboard</h2><div class="page-sub" data-today-label></div></div>
         </div>
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px"><div><b>Dashboard bisnis</b><div class="hint">Keuangan, penjualan, piutang dan operasional.</div></div><button class="btn small" data-goto="bisnis">Buka</button></div>
         <div class="kpi-grid" id="dashGrid"></div>
 
         <div class="dash-mobile-only">
@@ -867,6 +879,10 @@
 
       <!-- ================= KASBON ================= -->
       <!-- ================= KEUANGAN ================= -->
+      <div id="page-bisnis" class="page" style="display:none">
+        <div class="page-head"><div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Dashboard Bisnis</h2><div class="page-sub">Kinerja usaha dan posisi keuangan</div></div></div></div>
+        <div id="businessBody"><div class="empty">Memuat…</div></div>
+      </div>
       <div id="page-keuangan" class="page" style="display:none">
         <div class="page-head">
           <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Keuangan</h2><div class="page-sub" id="keuSubtitle">Kas, pemasukan, pengeluaran, dan laporan</div></div></div>
@@ -1011,6 +1027,8 @@
       <div id="page-lainnya" class="page" style="display:none">
         <div class="page-head"><div><h2 class="page-title">Lainnya</h2></div></div>
         <div class="lainnya-hero"><div class="avatar">AD</div><div><div class="strong">Admin</div><div style="font-size:12px;color:#e5d3e1">Erly's Cake &amp; Bakery</div></div></div>
+        <div class="lainnya-item" data-goto="bisnis"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span>Dashboard Bisnis<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
+        <div class="lainnya-item" data-pos-open="kasir" hidden><span class="ic-box"><svg class="ic"><use href="#i-wallet"/></svg></span>POS / Kasir<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="keuangan"><span class="ic-box"><svg class="ic"><use href="#i-wallet"/></svg></span>Keuangan<span class="badge pending" id="lainnyaKeuBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="penjualan"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span>Rekap Penjualan<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
         <div class="lainnya-item" data-goto="invoice"><span class="ic-box"><svg class="ic"><use href="#i-invoice"/></svg></span>Invoice & Pelanggan<span class="badge pending" id="lainnyaInvBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
@@ -1635,11 +1653,11 @@ document.getElementById('jadwalShareConfirm').addEventListener('click', async ()
 });
 
 // ---- Navigasi sidebar / bottom nav ----
-const PAGES = ['dashboard','keuangan','penjualan','invoice','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting','lainnya'];
+const PAGES = ['dashboard','bisnis','keuangan','penjualan','invoice','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting','lainnya'];
 function goPage(page) {
   document.querySelectorAll('.side-item[data-page]').forEach((t) => t.classList.toggle('active', t.dataset.page === page));
   // Halaman yang di HP ada di menu Lainnya: tandai juga item Lainnya di bottom nav.
-  if (['keuangan', 'penjualan', 'invoice', 'hpp', 'ijincuti', 'kasbon', 'jadwal', 'setting'].includes(page)) document.querySelector('.side-item[data-page="lainnya"]').classList.add('active');
+  if (['bisnis', 'keuangan', 'penjualan', 'invoice', 'hpp', 'ijincuti', 'kasbon', 'jadwal', 'setting'].includes(page)) document.querySelector('.side-item[data-page="lainnya"]').classList.add('active');
   PAGES.forEach((name) => { document.getElementById('page-' + name).style.display = (name === page) ? 'block' : 'none'; });
   document.body.classList.toggle('on-dashboard', page === 'dashboard');
   window.scrollTo(0, 0);
@@ -1652,6 +1670,7 @@ function goPage(page) {
   if (page === 'hpp') loadHpp();
   if (page === 'invoice') loadInvoice();
   if (page === 'penjualan') loadPenjualan();
+  if(page==='bisnis') loadBusinessDashboard();
   if (page === 'dashboard' && typeof keuBadgeRefresh === 'function') keuBadgeRefresh();
 }
 document.querySelectorAll('.side-item[data-page]').forEach((item) => {
@@ -4708,5 +4727,6 @@ document.getElementById('page-penjualan').addEventListener('click', (e) => {
 function invBadgeRefresh() { if (!token) return; hubApi('/api/invoice').then((d) => { INV.data = d; invBadgeSet(); }).catch(() => {}); }
 invBadgeRefresh();
 </script>
+<script src="/business.js"></script>
 </body>
 </html>

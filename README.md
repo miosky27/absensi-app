@@ -56,3 +56,22 @@ bantu menjadwalkan pengiriman ringkasannya ke email Anda secara otomatis.
 Backup berkala folder `data/` disarankan kalau hosting tidak punya disk persisten (beberapa free
 tier hosting menghapus disk saat restart — kalau mau data permanen, pastikan pilih plan dengan
 "persistent disk", atau beri tahu saya untuk saya ganti ke penyimpanan cloud).
+
+## Pratinjau penggabungan Kasirku
+- Portal: `/hub.html`; admin: `/admin.html`; POS: `/pos/`; absensi: `/`.
+- POS terintegrasi belum aktif secara default. Untuk sandbox baru, set `HUB_POS_ENABLED=1`,
+  `HUB_POS_DATA_DIR` sama persis dengan `DATA_DIR`, dan gunakan direktori data kosong.
+  POS menyimpan JSON sendiri di `pos-data.json`. Jangan menunjuk direktori produksi untuk uji coba.
+- `POS_DATABASE_URL` tersedia untuk PostgreSQL POS setelah backup dan uji migrasi. Nilai `DATABASE_URL`
+  lama tidak diwarisi. Hub masih menggunakan storage JSON; belum ada migrasi ke database tunggal.
+- Admin Hub masuk pada `/admin.html` lalu menu POS tanpa password kedua. Token Hub divalidasi
+  melalui sesi Hub di setiap request. POS staf tidak mendapatkan akses ke HR/Keuangan Hub.
+- Restore / migrasi produksi: amankan export POS dan snapshot PostgreSQL beserta gambar, akun,
+  master produk, stok, nomor transaksi, dan pesanan; cek transaksi belum tersinkron pada perangkat.
+  Lakukan restore ke salinan database, verifikasi jumlah transaksi dan saldo/qty per cabang,
+  matikan penulisan ganda sebelum alih layanan, lalu konfirmasi dengan operator.
+- Dashboard bisnis memisahkan penjualan POS dari pembukuan kas untuk menghindari penghitungan dua kali.
+  HPP per item merupakan perkiraan jika harga pokok historis tidak tersedia.
+- Reset data POS dan webhook tanpa secret dinonaktifkan. Hak akses POS lama belum merupakan RBAC
+  lengkap lintas seluruh dokumen; jangan lakukan cutover sebelum review peran, sinkronisasi,
+  backup, dan uji penerimaan. Belum ada pemetaan otomatis resep HPP Hub ke master produk POS.

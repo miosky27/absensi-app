@@ -79,7 +79,7 @@ ensureFile(CONFIG_FILE, {
     { phone: "081234567890", name: "Contoh Karyawan 1", namaDepan: "Contoh", namaBelakang: "Karyawan 1", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
     { phone: "081234567891", name: "Contoh Karyawan 2", namaDepan: "Contoh", namaBelakang: "Karyawan 2", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
   ],
-  adminPassword: process.env.ADMIN_PASSWORD || "admin123",
+  adminPassword: (DATA_DIR === "/tmp/erlys-staging-data" && process.env.ADMIN_EMAIL === "staging@example.invalid" && process.env.STAGING_ADMIN_PASSWORD) || process.env.ADMIN_PASSWORD || "admin123",
   adminEmail: process.env.ADMIN_EMAIL || "f.yazid27@gmail.com",
   workStartTime: "08:00", // fallback kalau record lama tidak punya data shift
   reportEmail: "f.yazid27@gmail.com",
@@ -989,6 +989,20 @@ const ttd = require('./lib/ttd');
 let LOGO_PNG = null;
 try { LOGO_PNG = fs.readFileSync(path.join(__dirname, 'public', 'logo.png')); } catch (e) { /* invoice tetap jadi tanpa logo */ }
 const penjualan = require('./lib/penjualan');
+// Embedded POS is deliberately opt-in. Bind it to an explicit data directory to ensure
+// deployments/tests never silently point to a different store.
+const POS_ENABLED = process.env.HUB_POS_ENABLED === '1' && process.env.HUB_POS_DATA_DIR === DATA_DIR;
+const embeddedPos = POS_ENABLED ? require('./pos/server')({
+  dataFile:path.join(DATA_DIR,'pos-data.json'),
+  databaseUrl:process.env.POS_DATABASE_URL || '',
+  secret:process.env.POS_APP_SECRET,
+  adminPassword:process.env.POS_ADMIN_PASSWORD,
+  reportToken:process.env.POS_REPORT_TOKEN,
+  waVerify:process.env.POS_WA_VERIFY_TOKEN,
+  waAppSecret:process.env.POS_WA_APP_SECRET,
+  ycSecret:process.env.POS_YCLOUD_WEBHOOK_SECRET,
+  isHubAdmin:req=>isValidAdminToken(bearerToken(req))
+}) : null;
 
 // ---- Koneksi baca-saja ke aplikasi kasir (kasirku-bakery) untuk rekap penjualan ----
 // KASIRKU_URL & KASIRKU_REPORT_TOKEN diisi di environment Render. Hasil di-cache sebentar supaya
@@ -998,6 +1012,7 @@ const KASIRKU_URL = (process.env.KASIRKU_URL || '').replace(/\/+$/, '');
 const KASIRKU_TOKEN = process.env.KASIRKU_REPORT_TOKEN || '';
 const kasirCache = new Map();
 async function ambilKasir(from, to, segar) {
+  if (embeddedPos) return penjualan.validasiReport(await embeddedPos.salesReport(from,to),from,to);
   if (!KASIRKU_URL || !KASIRKU_TOKEN) { const e = new Error('Belum tersambung ke aplikasi kasir (KASIRKU_URL / KASIRKU_REPORT_TOKEN belum diisi).'); e.status = 503; throw e; }
   const key = from + '|' + to, c = kasirCache.get(key);
   if (!segar && c && Date.now() - c.at < 2 * 60 * 1000) return c.data;
@@ -1198,6 +1213,12 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const pathName = url.pathname;
+    res.setHeader('X-Content-Type-Options','nosniff');
+    if(pathName.startsWith('/api/')||pathName.startsWith('/pos/api/'))res.setHeader('Cache-Control','no-store');
+    if(pathName==='/pos'||pathName.startsWith('/pos/')){
+      if(!embeddedPos)return sendJSON(res,503,{error:'POS terintegrasi belum diaktifkan.'});
+      return await embeddedPos.route(req,res);
+    }
     const config = migrateConfig(readJSON(CONFIG_FILE));
 
     // CORS (untuk kemudahan jika frontend dipisah)
@@ -1207,6 +1228,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
       return res.end();
+    }
+
+    if(pathName==='/api/pos-status'&&req.method==='GET')return sendJSON(res,200,{enabled:!!embeddedPos});
+    // Business snapshot: existing financial books and payment flows, never sum POS twice.
+    if(pathName==='/api/business'&&req.method==='GET'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      const today=dateKeyJakarta(new Date().toISOString()),from=url.searchParams.get('from')||today.slice(0,7)+'-01',to=url.searchParams.get('to')||today;
+      if(!keu.isDate(from)||!keu.isDate(to)||isNaN(Date.parse(from))||isNaN(Date.parse(to))||from>to)return sendJSON(res,400,{error:'Periode tidak valid'});
+      const k=readJSON(KEUANGAN_FILE),inv=readJSON(INVOICE_FILE),h=readJSON(HPP_FILE),f=keu.laporan(k,from,to);
+      const open=inv.invoice.map(x=>invoice.ringkas(x,k,today)).filter(x=>!x.batal&&x.sisa>0);
+      const accounts=k.akun.map(a=>({nama:a.nama,saldo:keu.saldoAkun(k,a.id)}));
+      let pos=null,posError=null;
+      if(embeddedPos){try{pos=await embeddedPos.businessReport(from,to)}catch(e){posError=e.message}}
+      return sendJSON(res,200,{from,to,finance:{income:f.totalPendapatan,expense:f.totalBeban,result:f.labaBersih,cashIn:f.kasMasuk,cashOut:f.kasKeluar,accounts,balance:accounts.reduce((s,a)=>s+a.saldo,0)},receivables:{count:open.length,total:open.reduce((s,x)=>s+x.sisa,0),late:open.filter(x=>x.telat).reduce((s,x)=>s+x.sisa,0)},recipeCount:h.produk.filter(p=>p.aktif!==false).length,pos,posError,posEnabled:!!embeddedPos});
     }
 
     // ---- Public config (tanpa password admin, tanpa daftar nomor) ----
@@ -2371,7 +2406,7 @@ function reasonLabelAbsen(reason) {
       const entries = [];
       for (const f of fs.readdirSync(DATA_DIR)) {
         const full = path.join(DATA_DIR, f);
-        if (f.endsWith('.json') && fs.statSync(full).isFile()) entries.push({ name: f, path: full });
+        if ((f.endsWith('.json') || ['ttd-invoice.png','ttd-kwitansi.png'].includes(f)) && fs.statSync(full).isFile()) entries.push({ name: f, path: full });
       }
       for (const dir of ['photos', 'employee-photos']) {
         const d = path.join(DATA_DIR, dir);
@@ -3577,8 +3612,8 @@ function bersihkanFotoLama() {
   if (dihapus) console.log(`Pembersihan foto: ${dihapus} foto lebih dari ${hari} hari dihapus.`);
 }
 
-server.listen(PORT, () => {
+(embeddedPos ? embeddedPos.ready : Promise.resolve()).then(()=>server.listen(PORT, () => {
   console.log(`Erly's Hub jalan di http://localhost:${PORT}`);
   setTimeout(bersihkanFotoLama, 60 * 1000);
   setInterval(bersihkanFotoLama, 6 * 60 * 60 * 1000);
-});
+})).catch(e=>{ console.error('Startup gagal:', e.message); process.exitCode=1; });
