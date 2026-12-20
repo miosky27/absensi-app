@@ -79,7 +79,8 @@ ensureFile(CONFIG_FILE, {
     { phone: "081234567890", name: "Contoh Karyawan 1", namaDepan: "Contoh", namaBelakang: "Karyawan 1", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
     { phone: "081234567891", name: "Contoh Karyawan 2", namaDepan: "Contoh", namaBelakang: "Karyawan 2", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
   ],
-  adminPassword: process.env.ADMIN_PASSWORD || "admin123",
+  // Only the isolated demo instance may use a dedicated staging credential.
+  adminPassword: (DATA_DIR === "/tmp/erlys-staging-data" && process.env.ADMIN_EMAIL === "staging@example.invalid" && process.env.STAGING_ADMIN_PASSWORD) || process.env.ADMIN_PASSWORD || "admin123",
   adminEmail: process.env.ADMIN_EMAIL || "f.yazid27@gmail.com",
   workStartTime: "08:00", // fallback kalau record lama tidak punya data shift
   reportEmail: "f.yazid27@gmail.com",
