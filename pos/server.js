@@ -20,25 +20,34 @@ const CODE_FIELD = { orders: ['code', 'PO-', 'seqPo'], history: ['no', '#', 'seq
 
 /* ---------------- storage ---------------- */
 // Dua backend dengan antarmuka sama: Postgres (produksi) atau file JSON (lokal/tes).
-function fileStore(file) {
+function fileStore(file,storage) {
   let db = { ver: 0, docs: {}, users: {}, meta: {}, imgs: {} };
-  try { db = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if(e.code!=='ENOENT') throw e; }
-  const flush = () => { const tmp=file+'.tmp'; fs.writeFileSync(tmp,JSON.stringify(db),{mode:0o600}); fs.renameSync(tmp,file); };
+  try { db = storage?storage.read(file):JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if(e.code!=='ENOENT') throw e; }
+  const flush = () => { if(storage)return storage.write(file,db);const tmp=file+'.tmp'; fs.writeFileSync(tmp,JSON.stringify(db),{mode:0o600}); fs.renameSync(tmp,file); };
   const key = (c, i) => c + '\u0000' + i;
   return {
     async init() {},
-    async apply(ops) {
+    async apply(ops,batch) {
+      if(batch){
+        const old=db.batches?.[batch.key];if(old){if(old.hash!==batch.hash)throw Object.assign(Error('ID batch digunakan untuk data berbeda'),{status:409});return old.ver;}
+      }
+      const before=db;db=structuredClone(db);
+      try{
       for (const op of ops) {
         const k = key(op.col, op.id);
         db.ver++;
         if (op.del) db.docs[k] = { col: op.col, id: op.id, data: null, ver: db.ver };
         else if (op.delta != null) {
           const cur = db.docs[k] && db.docs[k].data ? db.docs[k].data.q : 0;
+          if(!Number.isSafeInteger(cur+op.delta)||cur+op.delta<0)throw Object.assign(Error('Stok tidak mencukupi atau jumlah tidak valid'),{status:409});
           db.docs[k] = { col: op.col, id: op.id, data: { q: cur + op.delta }, ver: db.ver };
         } else db.docs[k] = { col: op.col, id: op.id, data: op.data, ver: db.ver };
       }
+      if(batch){db.batches=db.batches||{};db.batches[batch.key]={hash:batch.hash,ver:db.ver};}
       flush(); return db.ver;
+      }catch(e){db=before;throw e;}
     },
+    async batch(key){return db.batches?.[key]||null},
     async get(col, id) { const d = db.docs[key(col, id)]; return d && d.data; },
     async since(v) { return { ver: db.ver, changes: Object.values(db.docs).filter(d => d.ver > v).sort((a, b) => a.ver - b.ver).map(d => ({ col: d.col, id: d.id, data: d.data })) }; },
     async findCode(col, field, code, exceptId) { return Object.values(db.docs).some(d => d.col === col && d.id !== exceptId && d.data && d.data[field] === code); },
@@ -108,7 +117,7 @@ function pgStore(url) {
   };
 }
 
-const store = options.databaseUrl ? pgStore(options.databaseUrl) : fileStore(options.dataFile);
+const store = options.databaseUrl ? pgStore(options.databaseUrl) : fileStore(options.dataFile,options.storage);
 
 /* ---------------- auth ---------------- */
 const hashPin = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
@@ -170,7 +179,8 @@ async function fixCodes(ops) {
 }
 function validOps(ops) {
   if (!Array.isArray(ops) || ops.length > 2000) return false;
-  return ops.every(o => o && COLS.includes(o.col) && typeof o.id === 'string' && o.id.length < 80 && (o.del || o.delta != null ? true : typeof o.data === 'object'));
+  return ops.every(o => o && COLS.includes(o.col) && typeof o.id === 'string' && /^[a-zA-Z0-9_:-]{1,100}$/.test(o.id) && !['__proto__','constructor','prototype'].includes(o.id) &&
+    (o.col==='stock' ? Number.isSafeInteger(o.delta)&&Math.abs(o.delta)<=1e9&&!o.del : o.delta==null&&(o.del===true||o.data&&typeof o.data==='object'&&!Array.isArray(o.data))));
 }
 
 /* ---------------- WhatsApp Cloud API webhook ---------------- */
@@ -216,6 +226,85 @@ function ycVerify(raw, hdr) {
   if (Math.abs(Date.now() / 1000 - Number(parts.t)) > 300) return false;
   const mac = crypto.createHmac('sha256', YC_SECRET).update(parts.t + '.').update(raw).digest();
   return crypto.timingSafeEqual(mac, Buffer.from(parts.s, 'hex'));
+}
+
+
+const STRICT=!!options.storage;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function scoped(me,col,id,data,products){
+ if(me.role==='Owner')return true;
+ if(col==='cfg'||col==='hpp'||col==='products'||col==='promos')return true;
+ if(col==='suppliers')return ['Produksi','Gudang','SPV','Kasir'].includes(me.role);
+ if(col==='suppay'||col==='wa')return false;
+ if(col==='stock')return !!me.out&&id.startsWith(me.out+':');
+ if(!data)return false;
+ if(me.out)return data.out===me.out;
+ if(me.kk){
+  if(col==='recv'||col==='waste')return data.ck===me.kk||data.where==='ck'&&data.out===me.kk;
+  if(col==='orders')return !!data.kst?.[me.kk];
+  if(col==='returns')return data.kind==='toko'&&(data.items||[]).some(i=>products.find(p=>p.id===i.id)?.k===me.kk);
+ }
+ return false;
+}
+async function validatePush(me,ops){
+ const products=await store.list('products'),cfg=await store.get('cfg','main')||{};
+ const expected=new Map(),deltas=new Map();
+ const debit=(out,item)=>{if(!item||typeof item.id!=='string'||!Number.isSafeInteger(item.qty)||item.qty<=0)throw err('Jumlah item transaksi tidak valid');const k=out+':'+item.id;expected.set(k,(expected.get(k)||0)-item.qty)};
+ const knownOut=id=>(cfg.outlets||[]).some(o=>o.id===id&&o.hubLocation);
+ for(const o of ops){
+  const old=await store.get(o.col,o.id),d=o.data;
+  if(o.col==='cfg'){
+   if(me.role!=='Owner'||o.del)throw err('Setelan hanya untuk Owner',403);
+   // Location mapping belongs to Hub. Do not let stale browser settings overwrite it.
+   if(STRICT)d.outlets=cfg.outlets||[];
+   continue;
+  }
+  if(STRICT&&o.col==='stock'){
+    deltas.set(o.id,(deltas.get(o.id)||0)+o.delta);
+    const [out,pid]=o.id.split(':');
+    if(!knownOut(out)||!products.some(p=>p.id===pid))throw err('Outlet/produk stok belum terdaftar',409);
+    if(o.delta>0&&products.find(p=>p.id===pid)?.src!=='beli'&&products.find(p=>p.id===pid)?.src!=='titip')throw err('Stok produksi sendiri harus diterima dari pengiriman dapur.',409);
+  }
+  if(STRICT&&['history','orders','returns','shifts','waste','supret','recv'].includes(o.col)){
+    if(o.del)throw err('Riwayat operasional tidak dapat dihapus lewat sinkronisasi.',403);
+    if(d?.demo||d?.test)throw err('Data contoh tidak dapat dikirim ke database terpadu.',403);
+    if(o.col==='history'&&old&&!same(old,d))throw err('Struk sudah tercatat dan tidak boleh diubah.',409);
+    if(o.col==='history'&&(!Array.isArray(d.items)||!d.items.length||!Number.isSafeInteger(d.total)||d.total<0||!Array.isArray(d.pays)||d.pays.some(x=>!Number.isSafeInteger(x.a)||x.a<0)||d.pays.reduce((n,x)=>n+x.a,0)!==d.total))throw err('Struk atau pembayaran tidak valid');
+    if(d.id!==o.id)throw err('ID dokumen tidak cocok.');
+    if(o.col==='history'&&!old)for(const i of d.items)debit(d.out,i);
+    if(o.col==='waste'&&!old&&d.where==='toko')debit(d.out,{id:d.pid,qty:d.qty});
+    if(o.col==='supret'&&!old)for(const i of d.items||[])debit(d.out,i);
+    if(o.col==='returns'&&d.status==='approved'&&old?.status!=='approved'){
+      if(!old||old.status!=='pending')throw err('Retur belum diajukan',409);
+      if(d.kind==='toko')for(const i of d.items||[])debit(d.out,i);
+      else if(d.res==='tukar')for(const i of d.repl||[])debit(d.out,i);
+    }
+    if(o.col==='returns'&&old?.status==='approved'&&!same(old,d)&&!me.kk)throw err('Retur yang sudah disetujui tidak dapat diubah',409);
+    if(d.out&&['history','orders','returns','shifts','supret'].includes(o.col)&&!knownOut(d.out))throw err('Outlet belum terhubung dengan Hub.',409);
+  }
+  if(me.role==='Owner')continue;
+  if(['cfg','hpp','products','suppliers','suppay','promos','wa'].includes(o.col)||o.del)throw err('Akses perubahan ditolak',403);
+  if(!scoped(me,o.col,o.id,d,products)||(old&&!scoped(me,o.col,o.id,old,products)))throw err('Akses lintas outlet/dapur ditolak',403);
+  if(me.kk){
+   if(o.col==='orders'){
+    if(!old||!d.kst||!old.kst)throw err('Produksi tidak dapat membuat pesanan',403);
+    const before=structuredClone(old),after=structuredClone(d);delete before.kst[me.kk];delete after.kst[me.kk];
+    const next={new:'proc',proc:'ready',ready:'sent'};
+    if(!same(before,after)||next[old.kst[me.kk]]!==d.kst[me.kk])throw err('Produksi hanya dapat memperbarui status dapurnya',403);
+    if(STRICT&&d.kst[me.kk]==='ready'&&(old.items||[]).some(i=>products.some(p=>p.id===i.id&&p.k===me.kk&&(!p.src||p.src==='sendiri'))))throw err('Catat produksi pesanan di Bahan & Distribusi terlebih dahulu.',409);
+   }else if(o.col==='returns'){
+    if(!old||old.status!=='approved'||d.ack?.[me.kk]!==true)throw err('Retur belum disetujui',403);
+    const before=structuredClone(old),after=structuredClone(d);before.ack=before.ack||{};after.ack=after.ack||{};delete before.ack[me.kk];delete after.ack[me.kk];if(!same(before,after))throw err('Produksi hanya dapat menerima retur',403);
+   }else if(!['recv','waste'].includes(o.col))throw err('Akses dapur ditolak',403);
+  }else{
+   if(o.col==='returns'&&me.role==='Kasir'&&(d.status!=='pending'||old&&old.status!=='pending'))throw err('Retur harus disetujui SPV/Owner dari akun sendiri',403);
+   if(o.col==='shifts'&&me.role==='Kasir'&&(d.uid!==me.id||old&&old.uid!==me.id))throw err('Shift milik kasir lain',403);
+   if(o.col==='orders'&&old&&!same(old.kst,d.kst))throw err('Status produksi hanya diubah dapur',403);
+   if(o.col==='recv')throw err('Penerimaan supplier dilakukan dapur',403);
+  }
+ }
+ if(STRICT){for(const [k,q] of expected){if(deltas.get(k)!==q)throw err('Perubahan stok tidak sesuai dengan transaksi: '+k,409)}
+ for(const [k,q] of deltas){if(q<0&&!expected.has(k))throw err('Pengurangan stok wajib memiliki catatan transaksi/waste/retur.',409)}}
 }
 
 /* ---------------- routes ---------------- */
@@ -271,23 +360,31 @@ async function route(req, res) {
     if (limited(ip)) return send(res, 429, { error: 'Terlalu banyak percobaan. Tunggu 1 menit.' });
     const ph = normPhone(json(await readBody(req)).phone); if (!ph) return send(res, 400, { error: 'Nomor telepon tidak valid' });
     const x = (await store.users()).find(v => v.phone === ph);
-    if (!x) { failed(ip); return send(res, 404, { error: 'Nomor belum terdaftar. Minta admin mendaftarkan nomor kamu.' }); }
+    if (!enabledUser(x)) { failed(ip); return send(res, 404, { error: 'Nomor belum terdaftar. Minta admin mendaftarkan nomor kamu.' }); }
     return send(res, 200, { name: x.name.split(' ')[0] });
   }
   if (p === '/api/login' && req.method === 'POST') {
     if (limited(ip)) return send(res, 429, { error: 'Terlalu banyak percobaan. Tunggu 1 menit.' });
     const b = json(await readBody(req)), us = await store.users();
     const x = b.admin ? us.find(v => v.admin) : us.find(v => v.phone && v.phone === normPhone(b.phone));
-    if (!x || !checkPw(x, b.password)) { failed(ip); return send(res, 401, { error: 'Password salah' }); }
-    return send(res, 200, { token: sign({ uid: x.id, exp: Date.now() + 30 * 864e5 }), user: pub(x) });
+    if (!enabledUser(x) || !checkPw(x, b.password)) { failed(ip); return send(res, 401, { error: 'Password salah' }); }
+    return send(res, 200, { token: sign({ uid: x.id, exp: Date.now() + 30 * 864e5 }), user: pub(identity(x)) });
   }
 
   const rawToken=(req.headers.authorization || '').replace(/^Bearer /, '');
   const bridge=options.isHubAdmin && options.isHubAdmin(req);
   const tok=bridge?null:verifyTok(rawToken);
-  const me=bridge?(await store.users()).find(v=>v.admin):tok&&(await store.users()).find(v=>v.id===tok.uid);
-  if (!me) return send(res, 401, { error: 'Sesi habis, silakan login lagi' });
+  const rawMe=bridge?(await store.users()).find(v=>v.admin):tok&&(await store.users()).find(v=>v.id===tok.uid);
+  if (!enabledUser(rawMe)) return send(res, 401, { error: 'Sesi habis atau akun dinonaktifkan' });
+  const me=identity(rawMe);
 
+  if(p==='/api/operations'){
+    try{
+      if(req.method==='GET')return send(res,200,await inventory.data(me));
+      if(req.method==='POST')return send(res,200,await inventory.apply(me,json(await readBody(req))));
+      return send(res,405,{error:'Method not allowed'});
+    }catch(e){return send(res,e.status||500,{error:e.status?e.message:'Operasi tidak dapat diproses'});}
+  }
   if (p === '/api/me') return send(res, 200, pub(me));
   if (p === '/api/me/password' && req.method === 'POST') {
     if(bridge) return send(res,403,{error:'Gunakan pengaturan akun Erly Hub untuk sesi ini.'});
@@ -298,12 +395,29 @@ async function route(req, res) {
   }
   if (p === '/api/pull') {
     const since = parseInt(u.searchParams.get('since') || '0', 10) || 0;
-    const r = await store.since(since); r.changes=r.changes.filter(c=>c.col!==linkCol); r.meta = await store.meta(); r.hubCosts=(await recipeMaster()).costs; return send(res, 200, r);
+    const r = await store.since(since),products=STRICT?await store.list('products'):[];
+    r.changes=r.changes.filter(c=>COLS.includes(c.col)&&(!STRICT||scoped(me,c.col,c.id,c.data,products)));
+    if(STRICT)for(const c of r.changes)if(c.col==='cfg'&&c.data){c.data={...c.data};delete c.data.pin;}
+    r.meta = await store.meta(); r.hubCosts=(await recipeMaster()).costs;r.strict=STRICT;return send(res, 200, r);
   }
   if (p === '/api/push' && req.method === 'POST') {
     const b = json(await readBody(req)); if (!validOps(b.ops)) return send(res, 400, { error: 'ops tidak valid' });
     if (me.role !== 'Owner' && b.ops.some(o => ['cfg', 'hpp', 'products', 'suppliers', 'suppay', 'promos'].includes(o.col))) return send(res, 403, { error: 'Hanya Owner yang bisa mengubah setelan, produk, HPP, supplier, atau pembayaran supplier' });
-    await fixCodes(b.ops); const ver = await store.apply(b.ops); return send(res, 200, { ok: true, ver });
+    try{
+      const result=await serialize(async()=>{
+        let batch=null;
+        if(b.batchId!=null){if(typeof b.batchId!=='string'||!/^[a-zA-Z0-9_-]{12,80}$/.test(b.batchId))throw err('ID batch tidak valid');
+          batch={key:me.id+':'+b.batchId,hash:crypto.createHash('sha256').update(JSON.stringify(b.ops)).digest('hex')};
+          const old=store.batch&&await store.batch(batch.key);if(old){if(old.hash!==batch.hash)throw err('ID batch telah digunakan',409);return {ok:true,ver:old.ver,replayed:true};}
+        }
+        if(STRICT&&!batch)throw err('Perbarui aplikasi sebelum sinkronisasi.',409);
+        if(STRICT)await validatePush(me,b.ops);
+        await fixCodes(b.ops);
+        const audits=STRICT?b.ops.filter(o=>o.col==='stock').map((o,i)=>({col:'hubStockAudit',id:crypto.createHash('sha256').update(batch.key+':'+i).digest('hex'),data:{at:Date.now(),by:me.id,name:me.name,position:o.id,delta:o.delta,batchId:b.batchId}})):[];
+        const ver=await store.apply([...b.ops,...audits],batch);return {ok:true,ver};
+      });
+      return send(res,200,result);
+    }catch(e){return send(res,e.status||500,{error:e.status?e.message:'Sinkronisasi gagal'});}
   }
   if (p === '/api/verify-pin' && req.method === 'POST') {
     if (limited(ip)) return send(res, 429, { error: 'Terlalu banyak percobaan' });
@@ -313,6 +427,7 @@ async function route(req, res) {
     return send(res, 200, { name: ok.name + ' (' + ok.role + ')' });
   }
   if (p === '/api/wa/test' && req.method === 'POST') {
+    if(STRICT||me.role!=='Owner')return send(res,403,{error:'Pesan contoh dinonaktifkan.'});
     const b = json(await readBody(req)), id = 'wa-test-' + Date.now();
     await store.apply([{ col: 'wa', id, data: { id, from: (b.from || '6281200000000').replace(/\D/g, ''), name: b.name || 'Pelanggan Tes', text: b.text || 'Halo, mau pesan kue lapis 20 pcs untuk besok jam 10.', at: Date.now(), status: 'baru', test: true } }]);
     return send(res, 200, { ok: true });
@@ -329,7 +444,9 @@ async function route(req, res) {
   }
   if (p === '/api/users/list') return send(res, 200, (await store.users()).map(pub));
   if (p === '/api/users' && req.method === 'POST') {
+    if(STRICT)return send(res,403,{error:'Gunakan Master Outlet & Karyawan di Hub.'});
     const b = json(await readBody(req)), us = await store.users(), old = b.id && us.find(x => x.id === b.id);
+    if(old?.hubPhone)return send(res,403,{error:'Kelola akun terhubung lewat Master Outlet & Karyawan Hub.'});
     if (old && old.admin) return send(res, 400, { error: 'Akun Admin diubah lewat Ganti password' });
     const phone = normPhone(b.phone);
     if (!b.name || !String(b.name).trim()) return send(res, 400, { error: 'Nama wajib diisi' });
@@ -343,8 +460,10 @@ async function route(req, res) {
     await store.putUser(x); return send(res, 200, pub(x));
   }
   if (p.startsWith('/api/users/') && req.method === 'DELETE') {
+    if(STRICT)return send(res,403,{error:'Kelola status karyawan di Hub.'});
     const id = p.split('/').pop(), us = await store.users(), x = us.find(v => v.id === id);
     if (!x) return send(res, 404, { error: 'tidak ada' });
+    if (x.hubPhone) return send(res,403,{error:'Kelola status karyawan di Hub.'});
     if (x.admin) return send(res, 400, { error: 'Akun Admin tidak bisa dihapus' });
     await store.delUser(id); return send(res, 200, { ok: true });
   }
@@ -359,6 +478,53 @@ async function route(req, res) {
 // Hub owns recipe definitions. POS retains its own SKU, selling price and stock.
 const linkCol='hubRecipeLinks';
 let masterQueue=Promise.resolve();
+function serialize(fn){const run=masterQueue.then(fn);masterQueue=run.catch(()=>{});return run;}
+const inventory=require('./operations').createOperations({store,options,serialize,recipeMaster});
+const err=(message,status=400)=>Object.assign(new Error(message),{status});
+const staffRoles=['Kasir','SPV','Produksi','Gudang'];
+function employeeFor(u){
+ if(!u||u.admin||!u.hubPhone)return null;
+ return options.getHubPeople().employees.find(e=>normPhone(e.phone)===u.hubPhone&&(e.status||'aktif').toLowerCase()==='aktif');
+}
+function enabledUser(u){return !!u&&(u.admin||(!STRICT&&!u.hubPhone)||!!employeeFor(u));}
+function identity(u){const e=employeeFor(u);return e?{...u,name:e.name}:u;}
+async function peopleMaster(){
+ await ready;
+ const h=options.getHubPeople(),cfg=await store.get('cfg','main')||{};
+ return {locations:h.locations,employees:h.employees.filter(e=>normPhone(e.phone)&&(e.status||'aktif').toLowerCase()==='aktif'),outlets:cfg.outlets||[],accounts:(await store.users()).filter(u=>!u.admin).map(u=>({...pub(identity(u)),hubPhone:u.hubPhone||null,enabled:enabledUser(u)}))};
+}
+function configurePeople(b){
+ return serialize(async()=>{
+  const h=options.getHubPeople(),oldCfg=await store.get('cfg','main');
+  const cfg=structuredClone(oldCfg||{biz:"Erly's Cake & Bakery",outlets:[],tax:0,mode:'excl',round:true,footer:'Terima kasih!'});
+  const locations=cfg.outlets||[];
+  if(b.action==='outlet'){
+   const loc=h.locations.find(x=>x.name===b.location);
+   if(!loc)throw err('Lokasi Hub tidak ditemukan');
+   const existing=locations.find(x=>x.hubLocation===loc.name);
+   if(existing&&existing.id!==b.outletId)throw err('Lokasi sudah terhubung',409);
+   let out=locations.find(x=>x.id===b.outletId);
+   if(b.outletId&&!out)throw err('Outlet POS tidak ditemukan');
+   if(out?.hubLocation&&out.hubLocation!==loc.name)throw err('Outlet telah terkait lokasi lain; jangan ganti identitas historis.');
+   if(!out){out={id:'out-'+crypto.createHash('sha256').update(loc.name).digest('hex').slice(0,16)};locations.push(out);}
+   Object.assign(out,{n:loc.name,hubLocation:loc.name});cfg.outlets=locations;
+   await store.apply([{col:'cfg',id:'main',data:cfg}]);
+  }else if(b.action==='employee'){
+   const phone=normPhone(b.phone),emp=h.employees.find(e=>normPhone(e.phone)===phone&&(e.status||'aktif').toLowerCase()==='aktif');
+   if(!emp||!phone||!staffRoles.includes(b.role))throw err('Pilih karyawan aktif dan peran yang valid');
+   const kitchen=['Produksi','Gudang'].includes(b.role);
+   if(kitchen&&!['KB','RT'].includes(b.kitchen))throw err('Pilih dapur');
+   if(!kitchen&&!locations.some(x=>x.id===b.outlet&&x.hubLocation))throw err('Pilih outlet yang sudah terhubung');
+   const users=await store.users(),old=users.find(x=>!x.admin&&x.phone===phone);
+   if(!old&&String(b.password||'').length<8)throw err('Password awal minimal 8 karakter');
+   if(b.password&&String(b.password).length<8)throw err('Password minimal 8 karakter');
+   const u=old?{...old}:{id:'u-'+crypto.randomBytes(12).toString('hex')};
+   Object.assign(u,{name:emp.name,phone,hubPhone:phone,role:b.role,out:kitchen?null:b.outlet,kk:kitchen?b.kitchen:null});
+   if(b.password)setPw(u,String(b.password));await store.putUser(u);
+  }else throw err('Jenis pengaturan tidak valid');
+  return peopleMaster();
+ });
+}
 async function recipeMaster(){
   await ready;
   const recipes=options.getHubRecipes ? options.getHubRecipes() : [];
@@ -442,6 +608,6 @@ async function businessReport(from,to) {
   const sum=(a,f)=>a.reduce((n,x)=>n+(Number(f(x))||0),0);
   return {receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
 }
-const ready=(async()=>{ await store.init(); await ensureOwner(); })();
-return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct};
+const ready=(async()=>{ await store.init(); await ensureOwner();if(STRICT&&!await store.get('cfg','main'))await store.apply([{col:'cfg',id:'main',data:{biz:"Erly's Cake & Bakery",outlets:[],tax:0,mode:'excl',round:true,footer:'Terima kasih!'}}]); })();
+return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople};
 };
