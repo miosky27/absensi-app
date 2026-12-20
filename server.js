@@ -35,6 +35,8 @@ const PORT = process.env.PORT || 3000;
 
 // ---------- Util: storage sederhana berbasis file JSON ----------
 if(process.env.HUB_STORAGE==='sqlite'&&process.env.POS_DATABASE_URL)throw Error('Jangan gabungkan SQLite dengan POS_DATABASE_URL; migrasi PostgreSQL terpisah diperlukan.');
+const {stagingCredentials}=require('./lib/login');
+const stagingLogin=stagingCredentials(DATA_DIR,process.env);
 const hubStorage=require('./lib/storage').openStorage(DATA_DIR,process.env.HUB_STORAGE==='sqlite');
 function ensureFile(file, defaultValue) {
   if(hubStorage)return hubStorage.ensure(file,defaultValue);
@@ -61,7 +63,7 @@ ensureFile(CONFIG_FILE, {
   // Karyawan memilih sendiri shift yang mereka jalani saat absen masuk.
   locations: [],
   employees: [],
-  adminPassword: (DATA_DIR === '/tmp/erlys-staging-data' && process.env.ADMIN_EMAIL === 'staging@example.invalid' && process.env.STAGING_ADMIN_PASSWORD) || process.env.ADMIN_PASSWORD || crypto.randomBytes(32).toString('base64url'),
+  adminPassword: stagingLogin?.adminPassword || process.env.ADMIN_PASSWORD || crypto.randomBytes(32).toString('base64url'),
   adminEmail: process.env.ADMIN_EMAIL || "admin@example.invalid",
   workStartTime: "08:00", // fallback kalau record lama tidak punya data shift
   reportEmail: process.env.REPORT_EMAIL || "",
@@ -75,6 +77,12 @@ ensureFile(CONFIG_FILE, {
 });
 
 function writeMany(entries){if(hubStorage)return hubStorage.writeMany(entries);for(const [file,value] of entries)writeJSON(file,value)}
+if(stagingLogin){
+  const cfg=readJSON(CONFIG_FILE);
+  if(cfg.adminEmail!==stagingLogin.adminEmail||cfg.adminPassword!==stagingLogin.adminPassword){
+    writeMany([[CONFIG_FILE,{...cfg,...stagingLogin}],[SESSIONS_FILE,[]]]);
+  }
+}
 function readJSON(file) {
   return hubStorage?hubStorage.read(file):JSON.parse(fs.readFileSync(file, 'utf8'));
 }
