@@ -14,8 +14,8 @@ const path = require('node:path');
 
 const FROM = '2026-09-26';
 const TO = '2026-10-25'; // 30 hari
-const ADMIN_EMAIL = 'f.yazid27@gmail.com';
-const ADMIN_PASSWORD = 'admin123';
+const ADMIN_EMAIL = 'test@example.invalid';
+const ADMIN_PASSWORD = 'test-only-hub-pass';
 
 function daysBetween(from, to) {
   const out = [];
@@ -42,7 +42,7 @@ async function startServer() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-'));
   const port = await portKosong();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) },
+    env: { ...process.env, HUB_STORAGE: '', ADMIN_EMAIL: 'test@example.invalid', ADMIN_PASSWORD: 'test-only-hub-pass', DATA_DIR: dataDir, PORT: String(port) },
     stdio: 'ignore',
   });
   const base = `http://127.0.0.1:${port}`;
@@ -213,7 +213,7 @@ test('buka kunci periode hanya dengan password owner', async (t) => {
   });
 
   assert.equal((await unlock('apa-saja')).status, 403, 'belum ada password owner -> ditolak');
-  assert.equal((await s.send('POST', '/api/owner-password', { newPassword: 'admin123' })).status, 400, 'tidak boleh sama dengan password admin');
+  assert.equal((await s.send('POST', '/api/owner-password', { newPassword: 'test-only-hub-pass' })).status, 400, 'tidak boleh sama dengan password admin');
   assert.equal((await s.send('POST', '/api/owner-password', { newPassword: 'rahasia-owner' })).status, 200);
   assert.equal((await s.send('POST', '/api/owner-password', { newPassword: 'ganti-tanpa-lama' })).status, 403, 'ganti butuh password lama');
   assert.equal((await s.send('POST', '/api/config', { ownerPasswordHash: 'x' })).status, 200);

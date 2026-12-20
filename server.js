@@ -34,8 +34,25 @@ const FAILED_ATTEMPTS_FILE = path.join(DATA_DIR, 'failed_attempts.json'); // per
 const PORT = process.env.PORT || 3000;
 
 // ---------- Util: storage sederhana berbasis file JSON ----------
+if(process.env.HUB_STORAGE==='sqlite'&&process.env.POS_DATABASE_URL)throw Error('Jangan gabungkan SQLite dengan POS_DATABASE_URL; migrasi PostgreSQL terpisah diperlukan.');
+const {stagingCredentials}=require('./lib/login');
+const stagingLogin=stagingCredentials(DATA_DIR,process.env);
+const cutoverRoot=process.env.HUB_EXPECT_DISK_ROOT;
+let cutoverReport=null;
+if(cutoverRoot){
+  try{
+    cutoverReport=require('./lib/cutover').preflight(DATA_DIR,cutoverRoot);
+    console.log('HUB_CUTOVER_PREFLIGHT '+JSON.stringify(cutoverReport));
+  }catch(e){
+    // Log only the safe error classification; malformed JSON can contain personal data.
+    console.error('HUB_CUTOVER_PREFLIGHT_FAILED '+(e instanceof SyntaxError?'Invalid legacy JSON':e.code||e.message));
+    if(process.env.HUB_STORAGE==='sqlite')throw Error('Production data preflight failed; SQLite startup stopped.');
+  }
+}
+const hubStorage=require('./lib/storage').openStorage(DATA_DIR,process.env.HUB_STORAGE==='sqlite');
 function ensureFile(file, defaultValue) {
-  if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify(defaultValue, null, 2));
+  if(hubStorage)return hubStorage.ensure(file,defaultValue);
+  if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify(defaultValue, null, 2),{mode:0o600});
 }
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(PHOTOS_DIR)) fs.mkdirSync(PHOTOS_DIR, { recursive: true });
@@ -56,33 +73,12 @@ ensureFile(INVOICE_FILE, require('./lib/invoice').emptyData());
 ensureFile(CONFIG_FILE, {
   // Beberapa lokasi kantor/cabang, masing-masing punya daftar shift sendiri.
   // Karyawan memilih sendiri shift yang mereka jalani saat absen masuk.
-  locations: [
-    {
-      name: "Yogya Jatibarang",
-      lat: -6.200000, lng: 108.316666, radiusMeters: 10, maxDistanceMeters: 50,
-      shifts: [
-        { name: "Shift 1", startTime: "08:30", endTime: "16:30" },
-        { name: "Shift 2", startTime: "12:30", endTime: "20:30" },
-        { name: "Full Day", startTime: "08:30", endTime: "20:30" },
-      ],
-    },
-    {
-      name: "Yomart Karangampel",
-      lat: -6.400000, lng: 108.416666, radiusMeters: 10, maxDistanceMeters: 50,
-      shifts: [
-        { name: "Shift 1", startTime: "07:30", endTime: "15:30" },
-      ],
-    },
-  ],
-  // Daftar karyawan: login memakai nomor telepon
-  employees: [
-    { phone: "081234567890", name: "Contoh Karyawan 1", namaDepan: "Contoh", namaBelakang: "Karyawan 1", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
-    { phone: "081234567891", name: "Contoh Karyawan 2", namaDepan: "Contoh", namaBelakang: "Karyawan 2", idNumber: "", position: "", email: "", tanggalMasuk: "", status: "aktif", photoFilename: null, gajiPokok: 0, upahLemburPerJam: 0 },
-  ],
-  adminPassword: process.env.ADMIN_PASSWORD || "admin123",
-  adminEmail: process.env.ADMIN_EMAIL || "f.yazid27@gmail.com",
+  locations: [],
+  employees: [],
+  adminPassword: stagingLogin?.adminPassword || process.env.ADMIN_PASSWORD || crypto.randomBytes(32).toString('base64url'),
+  adminEmail: process.env.ADMIN_EMAIL || "admin@example.invalid",
   workStartTime: "08:00", // fallback kalau record lama tidak punya data shift
-  reportEmail: "f.yazid27@gmail.com",
+  reportEmail: process.env.REPORT_EMAIL || "",
   // ---- Pengaturan perhitungan gaji ----
   uangMakanPerHari: 7000, // per hari masuk
   uangTransportPerHari: 5000, // per hari masuk
@@ -92,11 +88,24 @@ ensureFile(CONFIG_FILE, {
   maksTerlambatUntukKerajinan: 2, // lebih dari ini dalam 1 periode, bonus kerajinan hangus
 });
 
+function writeMany(entries){if(hubStorage)return hubStorage.writeMany(entries);for(const [file,value] of entries)writeJSON(file,value)}
+if(stagingLogin){
+  const cfg=readJSON(CONFIG_FILE);
+  if(cfg.adminEmail!==stagingLogin.adminEmail||cfg.adminPassword!==stagingLogin.adminPassword){
+    writeMany([[CONFIG_FILE,{...cfg,...stagingLogin}],[SESSIONS_FILE,[]]]);
+  }
+}
+if(cutoverRoot&&hubStorage){
+  const counts=require('./lib/cutover').counts(name=>readJSON(path.join(DATA_DIR,name)));
+  if(cutoverReport&&!cutoverReport.alreadyMigrated&&JSON.stringify(counts)!==JSON.stringify(cutoverReport.counts))throw Error('Imported counts do not match preflight');
+  console.log('HUB_CUTOVER_ACTIVE '+JSON.stringify({storage:'sqlite',posRequested:process.env.HUB_POS_ENABLED==='1'&&process.env.HUB_POS_DATA_DIR===DATA_DIR,counts}));
+}
 function readJSON(file) {
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  return hubStorage?hubStorage.read(file):JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 function writeJSON(file, data) {
-  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+  if(hubStorage)return hubStorage.write(file,data);
+  const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(data,null,2),{mode:0o600});fs.renameSync(tmp,file);
 }
 
 // Migrasi otomatis dari skema lama ke skema baru, supaya config.json yang
@@ -160,7 +169,7 @@ function migrateConfig(config) {
     if (config[key] === undefined) { config[key] = gajiDefaults[key]; changed = true; }
   }
   // Config lama (sebelum login admin pakai email) belum punya field ini.
-  if (config.adminEmail === undefined) { config.adminEmail = "f.yazid27@gmail.com"; changed = true; }
+  if (config.adminEmail === undefined) { config.adminEmail = process.env.ADMIN_EMAIL || "admin@example.invalid"; changed = true; }
   if (changed || typeof config.officeLat === 'number') writeJSON(CONFIG_FILE, config);
   return config;
 }
@@ -989,6 +998,29 @@ const ttd = require('./lib/ttd');
 let LOGO_PNG = null;
 try { LOGO_PNG = fs.readFileSync(path.join(__dirname, 'public', 'logo.png')); } catch (e) { /* invoice tetap jadi tanpa logo */ }
 const penjualan = require('./lib/penjualan');
+// Embedded POS is deliberately opt-in. Bind it to an explicit data directory to ensure
+// deployments/tests never silently point to a different store.
+const POS_ENABLED = process.env.HUB_POS_ENABLED === '1' && process.env.HUB_POS_DATA_DIR === DATA_DIR;
+const embeddedPos = POS_ENABLED ? require('./pos/server')({
+  dataFile:path.join(DATA_DIR,'pos-data.json'),
+  storage:hubStorage,
+  databaseUrl:process.env.POS_DATABASE_URL || '',
+  secret:process.env.POS_APP_SECRET,
+  adminPassword:process.env.POS_ADMIN_PASSWORD,
+  reportToken:process.env.POS_REPORT_TOKEN,
+  waVerify:process.env.POS_WA_VERIFY_TOKEN,
+  waAppSecret:process.env.POS_WA_APP_SECRET,
+  ycSecret:process.env.POS_YCLOUD_WEBHOOK_SECRET,
+  getHubHpp:()=>readJSON(HPP_FILE),
+  getHubPeople:()=>{const c=migrateConfig(readJSON(CONFIG_FILE));return {locations:c.locations.map(l=>({name:l.name})),employees:c.employees.map(e=>({name:e.name,phone:e.phone,email:e.email||'',position:e.position,location:e.lokasiKerja,status:e.status||'aktif'}))}},
+  getHubAdminCredential:()=>{const c=readJSON(CONFIG_FILE);return {email:c.adminEmail,password:c.adminPassword}},
+  getHubRecipes:()=>{
+    const data=readJSON(HPP_FILE);
+    return data.produk.map(p=>({id:p.id,name:p.nama,active:p.aktif!==false,
+      cost:p.resep.every(r=>data.bahan.some(b=>b.id===r.bahanId&&b.aktif!==false))?hpp.hitungHpp(data,p).hppPerUnit:null}));
+  },
+  isHubAdmin:req=>isValidAdminToken(bearerToken(req))
+}) : null;
 
 // ---- Koneksi baca-saja ke aplikasi kasir (kasirku-bakery) untuk rekap penjualan ----
 // KASIRKU_URL & KASIRKU_REPORT_TOKEN diisi di environment Render. Hasil di-cache sebentar supaya
@@ -998,6 +1030,7 @@ const KASIRKU_URL = (process.env.KASIRKU_URL || '').replace(/\/+$/, '');
 const KASIRKU_TOKEN = process.env.KASIRKU_REPORT_TOKEN || '';
 const kasirCache = new Map();
 async function ambilKasir(from, to, segar) {
+  if (embeddedPos) return penjualan.validasiReport(await embeddedPos.salesReport(from,to),from,to);
   if (!KASIRKU_URL || !KASIRKU_TOKEN) { const e = new Error('Belum tersambung ke aplikasi kasir (KASIRKU_URL / KASIRKU_REPORT_TOKEN belum diisi).'); e.status = 503; throw e; }
   const key = from + '|' + to, c = kasirCache.get(key);
   if (!segar && c && Date.now() - c.at < 2 * 60 * 1000) return c.data;
@@ -1198,6 +1231,12 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const pathName = url.pathname;
+    res.setHeader('X-Content-Type-Options','nosniff');
+    if(pathName.startsWith('/api/')||pathName.startsWith('/pos/api/'))res.setHeader('Cache-Control','no-store');
+    if(pathName==='/pos'||pathName.startsWith('/pos/')){
+      if(!embeddedPos)return sendJSON(res,503,{error:'POS terintegrasi belum diaktifkan.'});
+      return await embeddedPos.route(req,res);
+    }
     const config = migrateConfig(readJSON(CONFIG_FILE));
 
     // CORS (untuk kemudahan jika frontend dipisah)
@@ -1207,6 +1246,43 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
       return res.end();
+    }
+
+    if(pathName==='/api/pos-status'&&req.method==='GET')return sendJSON(res,200,{enabled:!!embeddedPos});
+    if(pathName==='/api/business/people'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      if(!embeddedPos)return sendJSON(res,503,{error:'POS belum aktif.'});
+      if(req.method==='GET')return sendJSON(res,200,await embeddedPos.peopleMaster());
+      if(req.method==='POST'){
+        const b=JSON.parse((await readBody(req,16384)).toString('utf8')||'{}');
+        try{return sendJSON(res,200,await embeddedPos.configurePeople(b));}
+        catch(e){return sendJSON(res,e.status||500,{error:e.status?e.message:'Gagal menyimpan pengaturan.'});}
+      }
+      return sendJSON(res,405,{error:'Method not allowed'});
+    }
+    if(pathName==='/api/business/recipe-links'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      if(!embeddedPos)return sendJSON(res,503,{error:'POS belum aktif.'});
+      if(req.method==='GET')return sendJSON(res,200,await embeddedPos.recipeMaster());
+      if(req.method==='POST'){
+        const b=JSON.parse((await readBody(req,8192)).toString('utf8')||'{}');
+        if(b.action==='create'){try{return sendJSON(res,200,await embeddedPos.createRecipeProduct(b));}catch(e){return sendJSON(res,e.status||500,{error:e.status?e.message:'Gagal membuat produk.'});}}
+        if(typeof b.productId!=='string'||!(b.recipeId===null||typeof b.recipeId==='string'))return sendJSON(res,400,{error:'Produk dan resep wajib dipilih.'});
+        try{return sendJSON(res,200,await embeddedPos.setRecipeLink(b.productId,b.recipeId));}catch(e){return sendJSON(res,e.status||500,{error:e.status?e.message:'Gagal menyimpan hubungan resep.'});}
+      }
+      return sendJSON(res,405,{error:'Method not allowed'});
+    }
+    // Business snapshot: existing financial books and payment flows, never sum POS twice.
+    if(pathName==='/api/business'&&req.method==='GET'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      const today=dateKeyJakarta(new Date().toISOString()),from=url.searchParams.get('from')||today.slice(0,7)+'-01',to=url.searchParams.get('to')||today;
+      if(!keu.isDate(from)||!keu.isDate(to)||isNaN(Date.parse(from))||isNaN(Date.parse(to))||from>to)return sendJSON(res,400,{error:'Periode tidak valid'});
+      const k=readJSON(KEUANGAN_FILE),inv=readJSON(INVOICE_FILE),h=readJSON(HPP_FILE),f=keu.laporan(k,from,to);
+      const open=inv.invoice.map(x=>invoice.ringkas(x,k,today)).filter(x=>!x.batal&&x.sisa>0);
+      const accounts=k.akun.map(a=>({nama:a.nama,saldo:keu.saldoAkun(k,a.id)}));
+      let pos=null,posError=null,reconciliation=null;
+      if(embeddedPos){try{pos=await embeddedPos.businessReport(from,to);const rr=penjualan.rekap(await embeddedPos.salesReport(from,to),k);reconciliation={unposted:rr.perHari.filter(x=>x.catat==='belum').length,conflicts:rr.perHari.filter(x=>x.catat==='selisih').length,posted:rr.perHari.filter(x=>x.catat==='sudah').length}}catch(e){posError=e.message}}
+      return sendJSON(res,200,{from,to,finance:{income:f.totalPendapatan,expense:f.totalBeban,result:f.labaBersih,cashIn:f.kasMasuk,cashOut:f.kasKeluar,accounts,balance:accounts.reduce((s,a)=>s+a.saldo,0)},receivables:{count:open.length,total:open.reduce((s,x)=>s+x.sisa,0),late:open.filter(x=>x.telat).reduce((s,x)=>s+x.sisa,0)},reconciliation,storage:hubStorage?'sqlite':'json',recipeCount:h.produk.filter(p=>p.aktif!==false).length,pos,posError,posEnabled:!!embeddedPos});
     }
 
     // ---- Public config (tanpa password admin, tanpa daftar nomor) ----
@@ -2368,10 +2444,10 @@ function reasonLabelAbsen(reason) {
     if (pathName === '/api/backup' && req.method === 'GET') {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
       // Daftar file saja; isi file dibaca satu per satu saat ditulis ke response (hemat memori).
-      const entries = [];
+      const entries = hubStorage?hubStorage.backup():[];
       for (const f of fs.readdirSync(DATA_DIR)) {
         const full = path.join(DATA_DIR, f);
-        if (f.endsWith('.json') && fs.statSync(full).isFile()) entries.push({ name: f, path: full });
+        if (((!hubStorage&&f.endsWith('.json')) || ['ttd-invoice.png','ttd-kwitansi.png'].includes(f)) && fs.statSync(full).isFile()) entries.push({ name: f, path: full });
       }
       for (const dir of ['photos', 'employee-photos']) {
         const d = path.join(DATA_DIR, dir);
@@ -3155,7 +3231,7 @@ function reasonLabelAbsen(reason) {
     // ---- Keuangan: kas & akun, transaksi, laporan (lib/keuangan.js) ----
     if (pathName.startsWith('/api/keuangan')) {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
-      const data = readJSON(KEUANGAN_FILE);
+      let data = readJSON(KEUANGAN_FILE);
       const sumber = () => ({ kasbonList: readJSON(KASBON_FILE), locks: readJSON(PAYROLL_LOCKS_FILE) });
       const bacaBody = async () => JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}');
 
@@ -3192,6 +3268,7 @@ function reasonLabelAbsen(reason) {
       // Simpan akun kas (baru atau ubah). Akun pertama sekaligus menetapkan tanggal mulai pembukuan.
       if (pathName === '/api/keuangan/akun' && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(KEUANGAN_FILE);
         const nama = String(body.nama || '').trim().slice(0, 60);
         if (!nama) return sendJSON(res, 400, { error: 'Nama akun wajib diisi.' });
         const saldoAwal = Math.round(Number(body.saldoAwal) || 0);
@@ -3205,6 +3282,7 @@ function reasonLabelAbsen(reason) {
       }
       if (pathName === '/api/keuangan/mulai' && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(KEUANGAN_FILE);
         if (!keu.isDate(body.mulai)) return sendJSON(res, 400, { error: 'Tanggal tidak valid.' });
         data.mulai = body.mulai;
         writeJSON(KEUANGAN_FILE, data);
@@ -3212,6 +3290,7 @@ function reasonLabelAbsen(reason) {
       }
       if (pathName === '/api/keuangan/trx' && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(KEUANGAN_FILE);
         let t;
         try { t = keu.buatTransaksi(data, body, sumber()); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
         data.trx.push(t);
@@ -3222,6 +3301,7 @@ function reasonLabelAbsen(reason) {
       const mBatal = pathName.match(/^\/api\/keuangan\/trx\/([\w-]+)\/batal$/);
       if (mBatal && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(KEUANGAN_FILE);
         const alasan = String(body.alasan || '').trim().slice(0, 200);
         if (!alasan) return sendJSON(res, 400, { error: 'Alasan pembatalan wajib diisi.' });
         const t = data.trx.find((x) => x.id === mBatal[1]);
@@ -3237,8 +3317,8 @@ function reasonLabelAbsen(reason) {
     // ---- Invoice & pelanggan (lib/invoice.js). Pembayaran langsung jadi transaksi Keuangan. ----
     if (pathName.startsWith('/api/invoice')) {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
-      const data = readJSON(INVOICE_FILE);
-      const keuData = readJSON(KEUANGAN_FILE);
+      let data = readJSON(INVOICE_FILE);
+      let keuData = readJSON(KEUANGAN_FILE);
       const hariIni = dateKeyJakarta(new Date().toISOString());
       const bacaBody = async () => JSON.parse((await readBody(req, 128 * 1024)).toString('utf8') || '{}');
       const coba = (fn) => { try { return { ok: fn() }; } catch (e) { return { err: e }; } };
@@ -3320,6 +3400,7 @@ function reasonLabelAbsen(reason) {
         return sendJSON(res, 200, { ok: true, ttd: ttd.ttdDataUrl(DATA_DIR) });
       }
       const body = await bacaBody();
+      data=readJSON(INVOICE_FILE);keuData=readJSON(KEUANGAN_FILE);
 
       if (pathName === '/api/invoice/profil') {
         const r = coba(() => invoice.simpanProfil(data, body, hariIni.slice(0, 4))); if (r.err) return gagal(r.err);
@@ -3343,7 +3424,7 @@ function reasonLabelAbsen(reason) {
       if (mBayar) {
         const r = coba(() => invoice.bayar(data, keuData, mBayar[1], body)); if (r.err) return gagal(r.err);
         // Keuangan ditulis dulu: kalau penulisan invoice gagal, uangnya tetap tercatat di kas.
-        writeJSON(KEUANGAN_FILE, keuData); writeJSON(INVOICE_FILE, data);
+        writeMany([[KEUANGAN_FILE,keuData],[INVOICE_FILE,data]]);
         return sendJSON(res, 200, { ok: true, pembayaran: r.ok });
       }
       const mBatalBayar = pathName.match(/^\/api\/invoice\/([\w-]+)\/bayar\/([\w-]+)\/batal$/);
@@ -3419,7 +3500,7 @@ function reasonLabelAbsen(reason) {
     // ---- HPP: bahan baku, resep & kalkulasi harga pokok produksi (lib/hpp.js) ----
     if (pathName.startsWith('/api/hpp')) {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
-      const data = readJSON(HPP_FILE);
+      let data = readJSON(HPP_FILE);
       const bacaBody = async () => JSON.parse((await readBody(req, 128 * 1024)).toString('utf8') || '{}');
 
       if (pathName === '/api/hpp' && req.method === 'GET') {
@@ -3439,6 +3520,7 @@ function reasonLabelAbsen(reason) {
       }
       if (pathName === '/api/hpp/bahan' && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(HPP_FILE);
         let b;
         try { b = hpp.buatBahan(data, body); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
         writeJSON(HPP_FILE, data);
@@ -3447,12 +3529,14 @@ function reasonLabelAbsen(reason) {
       const mBahanAktif = pathName.match(/^\/api\/hpp\/bahan\/([\w-]+)\/aktif$/);
       if (mBahanAktif && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(HPP_FILE);
         try { hpp.setAktifBahan(data, mBahanAktif[1], !!body.aktif); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
         writeJSON(HPP_FILE, data);
         return sendJSON(res, 200, { ok: true });
       }
       if (pathName === '/api/hpp/produk' && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(HPP_FILE);
         let p;
         try { p = hpp.buatProduk(data, body); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
         writeJSON(HPP_FILE, data);
@@ -3461,6 +3545,7 @@ function reasonLabelAbsen(reason) {
       const mProdukAktif = pathName.match(/^\/api\/hpp\/produk\/([\w-]+)\/aktif$/);
       if (mProdukAktif && req.method === 'POST') {
         const body = await bacaBody();
+        data=readJSON(HPP_FILE);
         try { hpp.setAktifProduk(data, mProdukAktif[1], !!body.aktif); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
         writeJSON(HPP_FILE, data);
         return sendJSON(res, 200, { ok: true });
@@ -3577,8 +3662,8 @@ function bersihkanFotoLama() {
   if (dihapus) console.log(`Pembersihan foto: ${dihapus} foto lebih dari ${hari} hari dihapus.`);
 }
 
-server.listen(PORT, () => {
+(embeddedPos ? embeddedPos.ready : Promise.resolve()).then(()=>server.listen(PORT, () => {
   console.log(`Erly's Hub jalan di http://localhost:${PORT}`);
   setTimeout(bersihkanFotoLama, 60 * 1000);
   setInterval(bersihkanFotoLama, 6 * 60 * 60 * 1000);
-});
+})).catch(e=>{ console.error('Startup gagal:', e.message); process.exitCode=1; });

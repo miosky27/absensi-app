@@ -56,3 +56,52 @@ bantu menjadwalkan pengiriman ringkasannya ke email Anda secara otomatis.
 Backup berkala folder `data/` disarankan kalau hosting tidak punya disk persisten (beberapa free
 tier hosting menghapus disk saat restart — kalau mau data permanen, pastikan pilih plan dengan
 "persistent disk", atau beri tahu saya untuk saya ganti ke penyimpanan cloud).
+
+## Erly's Hub terpadu
+- Node.js >=22.13 (SQLite bawaan Node); portal `/hub.html`, admin `/admin.html`, POS `/pos/`, absensi `/`.
+- Set `HUB_STORAGE=sqlite`, `HUB_POS_ENABLED=1`, `HUB_POS_DATA_DIR` sama persis dengan
+  `DATA_DIR`. Pada instalasi produksi, DATA_DIR harus berada di disk persisten; staging boleh
+  sementara. Pakai satu proses server. SQLite menyimpan dokumen Hub dan state POS di
+  satu file `erlys-hub.sqlite` dengan mode WAL; foto HR dan tanda tangan tetap di folder lama.
+  Ini penyimpanan dokumen, bukan skema SQL relasional yang dinormalisasi.
+- Jangan isi `POS_DATABASE_URL` ketika mode SQLite diaktifkan. PostgreSQL lama
+  tidak dimigrasikan otomatis; hanya berlaku bila Kasirku lama memang kosong seperti
+  dikonfirmasi pengelola. Jika ada data penting, ekspor dan migrasikan terlebih dulu.
+- Saat pertama mulai, semua JSON lama yang dikenal diimpor secara transaksional.
+  File lama tetap utuh; setelah migrasi jangan mematikan HUB_STORAGE karena akan membaca
+  salinan kedaluwarsa. Server menolak startup JSON bila file SQLite sudah ada.
+- Backup admin menghasilkan ZIP logical snapshot dokumen lengkap termasuk akun POS,
+  stok, master, riwayat, foto dan tanda tangan. Simpan privat karena mengandung kredensial/hash
+  dan informasi HR. Restore: hentikan server, ekstrak ZIP ke direktori baru yang kosong,
+  jalankan mode SQLite di direktori tersebut, verifikasi data sebelum menunjuk layanan.
+  Jangan menimpa database aktif atau melakukan rollback ke JSON lama.
+- Master outlet & karyawan: hubungkan lokasi absensi yang berfungsi sebagai toko; id outlet
+  lama dipertahankan. Pegawai aktif HR dipilih admin, peran Kasir/SPV/Produksi/Gudang
+  ditetapkan eksplisit dan password POS terpisah. Pegawai nonaktif HR ditolak saat login
+  maupun penggunaan sesi lama. Admin Hub memakai token yang sama di POS.
+- Master resep & produk: resep Hub merupakan sumber HPP. SKU baru membutuhkan harga
+  jual, kategori, dapur, dan pilihan pre-order. Harga jual tidak berubah otomatis.
+  Struk baru menyimpan snapshot HPP; transaksi lama memakai estimasi.
+- Bahan & Distribusi: penerimaan bahan, waste, produksi retail atau PO dari resep HPP,
+  saldo barang jadi CK, pengiriman, konfirmasi outlet, pembatalan pengiriman (sebelum
+  penerimaan). PO produksi dikonsumsi dari bahan, bukan ditambahkan stok retail.
+  Pemakaian bahan default dihitung dari resep, yield/buffer dan qty hasil; API mendukung
+  takaran aktual per bahan, UI awal memakai takaran rencana. Semua gerakan memiliki ID
+  idempoten; stok negatif/receiving dua kali ditolak. Barang pemasok/titip jual tetap mengikuti
+  modul supplier lama. Kasir mengajukan retur; SPV menyetujui dengan login sendiri.
+- Dashboard penjualan menunjukkan hari belum direkonsiliasi dan konflik. Pencatatan
+  ke Keuangan dilakukan setelah admin memilih akun/metode dan menerapkan rekonsiliasi;
+  hindari posting otomatis ganda, terutama transaksi lama yang pernah dicatat manual.
+- Mode SQLite menolak sinkron tanpa ID batch, membatasi data kasir menurut outlet dan
+  produksi menurut kitchen, membatasi perubahan stok yang tidak memiliki catatan,
+  serta menonaktifkan akun demo/reset. POS tetap perlu koneksi untuk konfirmasi pembayaran;
+  batch tertunda dapat dikirim ulang tanpa menambah/mengurangi stok dua kali.
+- Webhook WhatsApp tetap butuh secret/provider valid; printer fisik, QRIS, jaringan tiap counter,
+  kepatuhan pajak dan rekonsiliasi aktual wajib diuji operator sebelum go-live. Jangan gunakan
+  staging untuk produksi: disk sementara bisa hilang saat restart.
+- Cutover: pastikan cadangan Hub terbaru dapat dipulihkan; cek disk persisten/ruang dan
+  Node runtime di layanan produksi, hentikan penulisan sebentar, aktifkan flag pada
+  direktori produksi yang sama, deploy hanya commit yang lolos staging, cocokkan jumlah
+  karyawan/absensi/invoice/keuangan/HPP, verifikasi login dan backup baru. Jangan hapus
+  Kasirku lama atau JSON lama selama masa verifikasi. Setelah operasi berjalan, rollback
+  membutuhkan ekspor state SQLite terbaru, bukan merujuk salinan JSON sebelum migrasi.
