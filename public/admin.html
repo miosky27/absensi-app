@@ -3503,7 +3503,7 @@ function keuTxRow(t) {
   const cls = k === 'm' ? 'keu-in' : k === 'k' ? 'keu-out' : '';
   const sub = t.jenis === 'transfer' ? esc(keuAkunNama(t.akun)) + ' → ' + esc(keuAkunNama(t.akunTujuan))
     : esc(keuAkunNama(t.akun)) + (t.metode ? ' · ' + esc(t.metode) : '') + (t.ket ? ' · ' + esc(t.ket) : '');
-  return `<button type="button" class="keu-tx${t.batal ? ' batal' : ''}" data-keu-tx="${esc(t.id)}"><span class="keu-ic ${k}">${k === 'm' ? '↓' : k === 'k' ? '↑' : '⇄'}</span><span><span class="t1">${esc(t.kategori)}${t.batal ? ' (dibatalkan)' : ''}</span><span class="t2">${sub}</span></span><span class="amt ${cls}">${sign}${keuRp(t.jumlah)}</span></button>`;
+  return `<button type="button" class="keu-tx${t.batal ? ' batal' : ''}" data-keu-tx="${esc(t.id)}"><span class="keu-ic ${k}">${k === 'm' ? '↓' : k === 'k' ? '↑' : '⇄'}</span><span><span class="t1">${esc(t.kategori)}${t.batal ? ' (dibatalkan)' : ''}</span><span class="t2">${sub}</span></span><span class="amt ${cls}">${t.batal ? '' : sign}${keuRp(t.jumlah)}${t.batal ? ' · batal' : ''}</span></button>`;
 }
 function keuGrouped(list) {
   const by = {};
@@ -3533,11 +3533,13 @@ KEU_VIEW.ringkasan = () => {
   const dv = days.map((d) => { const l = A.filter((t) => t.tgl === d); return [d, keuSum(l, 'masuk'), keuSum(l, 'keluar')]; });
   const mx = Math.max(1, ...dv.flatMap((x) => [x[1], x[2]]));
   const recent = [...D.trx].sort((a, b) => (b.tgl + b.dibuat).localeCompare(a.tgl + a.dibuat)).slice(0, 8);
-  return `${pend}
+  const negatif = D.akun.filter((a) => a.saldo < 0);
+  const warning = negatif.length ? '<div class="card"><b class="keu-out">Perlu rekonsiliasi saldo</b><p class="hint">' + negatif.map((a) => esc(a.nama) + ': ' + keuRp(a.saldo)).join(' · ') + '. Periksa saldo awal dan transaksi sebelum menutup pembukuan.</p></div>' : '';
+  return `${warning}${pend}
   <div class="kpi-grid">
-    <div class="kpi primary"><div class="lbl">Laba hari ini</div><div class="num">${keuRp(hm - hk)}</div><div class="sub">${keuTgl(t0)}</div></div>
-    <div class="kpi"><div class="lbl">Pemasukan hari ini</div><div class="num keu-in">${keuRp(hm)}</div></div>
-    <div class="kpi"><div class="lbl">Pengeluaran hari ini</div><div class="num keu-out">${keuRp(hk)}</div></div>
+    <div class="kpi primary"><div class="lbl">Laba tercatat hari ini</div><div class="num">${keuRp(hm - hk)}</div><div class="sub">${keuTgl(t0)}</div></div>
+    <div class="kpi"><div class="lbl">Pendapatan tercatat hari ini</div><div class="num keu-in">${keuRp(hm)}</div></div>
+    <div class="kpi"><div class="lbl">Beban tercatat hari ini</div><div class="num keu-out">${keuRp(hk)}</div></div>
     <div class="kpi"><div class="lbl">Total saldo kas</div><div class="num">${keuRp(total)}</div></div>
   </div>
   <div class="keu-acts"><button class="keu-big in" type="button" data-keu-add="masuk">+ Pemasukan</button><button class="keu-big out" type="button" data-keu-add="keluar">+ Pengeluaran</button></div>
@@ -4615,13 +4617,15 @@ function pjPeriode(jenis) {
   if (jenis === 'lalu') { const ly = m === 1 ? y - 1 : y, lm = m === 1 ? 12 : m - 1; const akhir = new Date(ly, lm, 0).getDate(); return [`${ly}-${String(lm).padStart(2, '0')}-01`, `${ly}-${String(lm).padStart(2, '0')}-${String(akhir).padStart(2, '0')}`]; }
   return [t.slice(0, 8) + '01', t];
 }
+let pjLoadSeq = 0;
 async function loadPenjualan(segar) {
+  const seq = ++pjLoadSeq;
   if (!PJ.from) [PJ.from, PJ.to] = pjPeriode('bulan');
   PJ.loading = true; PJ.err = ''; pjRender();
-  const lambat = setTimeout(() => { if (PJ.loading) { PJ.lambat = true; pjRender(); } }, 4000);
-  try { PJ.data = await hubApi(`/api/penjualan?from=${PJ.from}&to=${PJ.to}&toko=${encodeURIComponent(PJ.toko)}${segar ? '&segar=1' : ''}`); }
-  catch (e) { PJ.err = e.message; PJ.data = null; }
-  clearTimeout(lambat); PJ.loading = false; PJ.lambat = false; pjRender();
+  const lambat = setTimeout(() => { if (seq === pjLoadSeq && PJ.loading) { PJ.lambat = true; pjRender(); } }, 4000);
+  try { const data = await hubApi(`/api/penjualan?from=${PJ.from}&to=${PJ.to}&toko=${encodeURIComponent(PJ.toko)}${segar ? '&segar=1' : ''}`); if (seq === pjLoadSeq) PJ.data = data; }
+  catch (e) { if (seq === pjLoadSeq) { PJ.err = e.message; PJ.data = null; } }
+  clearTimeout(lambat); if (seq !== pjLoadSeq) return; PJ.loading = false; PJ.lambat = false; pjRender();
 }
 const PJ_CATAT = { sudah: ['Sudah dicatat', 'lunas'], selisih: ['Ada selisih', 'inv-telat'], belum: ['Belum dicatat', 'inv-belum'] };
 function pjRender() {
@@ -4643,7 +4647,7 @@ function pjRender() {
   const semua = !R.toko;
   const row = (d) => {
     const st = semua ? PJ_CATAT[d.catat] : null;
-    const tombol = semua && d.catat !== 'sudah' && (d.penjualan || d.po || d.refund) ? `<button class="btn small" type="button" data-pj-act="catat" data-tgl="${d.tgl}">${d.catat === 'selisih' ? 'Catat sisanya' : 'Catat ke Keuangan'}</button>` : '';
+    const tombol = semua && d.catat !== 'sudah' && (d.penjualan || d.po || d.refund || d.catat === 'selisih') ? `<button class="btn small" type="button" data-pj-act="catat" data-tgl="${d.tgl}">${d.catat === 'selisih' ? 'Tinjau selisih' : 'Catat ke Keuangan'}</button>` : '';
     return `<tr><td class="strong">${keuTgl(d.tgl)}</td><td class="num">${d.struk}</td><td class="num">${keuRp(d.penjualan)}</td><td class="num">${d.po ? keuRp(d.po) : '-'}</td><td class="num">${d.invoice ? keuRp(d.invoice) : '-'}</td><td class="num">${d.refund ? '-' + keuRp(d.refund) : '-'}</td><td class="num strong">${keuRp(d.bersih)}</td><td>${st ? `<span class="badge ${st[1]}">${st[0]}</span>${d.catat === 'selisih' ? `<div class="muted" style="font-size:11px">tercatat ${keuRp(d.tercatat)}</div>` : ''}` : '-'}</td><td class="num">${tombol}</td>
       <td class="m-card"><div class="rcard"><div class="rcard-top"><span class="strong">${keuTgl(d.tgl)}</span><div class="rcard-right"><div class="t">${keuRp(d.bersih)}</div></div></div>
         <div class="rcard-line">${d.struk} struk · kasir ${keuRp(d.penjualan)}${d.po ? ' · PO ' + keuRp(d.po) : ''}${d.invoice ? ' · invoice ' + keuRp(d.invoice) : ''}${d.refund ? ' · refund -' + keuRp(d.refund) : ''}</div>
@@ -4676,6 +4680,11 @@ async function pjCatat(tgl) {
   let d;
   try { d = await hubApi('/api/penjualan/rencana?tgl=' + tgl); } catch (e) { document.getElementById('hubModalBody').innerHTML = `<p>${esc(e.message)}</p>`; return; }
   if (!d.akun.length) { document.getElementById('hubModalBody').innerHTML = '<p>Belum ada akun kas. Buat akun dulu di menu <b>Keuangan → Akun</b>.</p>'; return; }
+  if (d.konflik && d.konflik.length) {
+    const rows = d.konflik.map((x) => '<div class="detail-row"><span>' + esc(x.kategori) + ' · ' + esc(x.metode) + '</span><b>' + keuRp(x.jumlah) + '</b></div>').join('');
+    hubOpen('Tinjau selisih ' + keuTgl(tgl), '<p>Nominal atau metode yang sudah tercatat tidak lagi sesuai dengan laporan kasir. Tinjau transaksi berikut di Keuangan. Batalkan hanya transaksi yang keliru dengan alasan koreksi, lalu catat ulang dari kasir.</p>' + rows, null, null);
+    return;
+  }
   const baru = d.rencana.filter((x) => !x.sudah);
   const butuh = [...new Set(baru.map((x) => (x.bagian === 'refund' ? 'refund' : x.metode)))];
   const html = `<p class="hint" style="margin-bottom:8px">Ini yang akan dicatat ke Keuangan. Jumlahnya diambil langsung dari kasir saat disimpan.</p>

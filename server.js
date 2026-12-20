@@ -1009,6 +1009,7 @@ async function ambilKasir(from, to, segar) {
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error('Aplikasi kasir menolak permintaan: ' + (body.error || res.status)); e.status = 502; throw e; }
+  penjualan.validasiReport(body, from, to);
   kasirCache.set(key, { at: Date.now(), data: body });
   if (kasirCache.size > 50) kasirCache.delete(kasirCache.keys().next().value);
   return body;
@@ -3361,7 +3362,6 @@ function reasonLabelAbsen(reason) {
     // ---- Rekap penjualan dari aplikasi kasir (lib/penjualan.js) ----
     if (pathName.startsWith('/api/penjualan')) {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
-      const keuData = readJSON(KEUANGAN_FILE);
       const from = url.searchParams.get('from'), to = url.searchParams.get('to');
       const segar = url.searchParams.get('segar') === '1';
 
@@ -3369,6 +3369,7 @@ function reasonLabelAbsen(reason) {
         if (!keu.isDate(from) || !keu.isDate(to) || from > to) return sendJSON(res, 400, { error: 'Periode tidak valid.' });
         let rep;
         try { rep = await ambilKasir(from, to, segar); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        const keuData = readJSON(KEUANGAN_FILE);
         const r = penjualan.rekap(rep, keuData, { toko: url.searchParams.get('toko') || '' });
         if (pathName === '/api/penjualan') {
           return sendJSON(res, 200, Object.assign(r, { akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), petaAkun: keuData.petaAkun || {} }));
@@ -3388,8 +3389,10 @@ function reasonLabelAbsen(reason) {
         if (!keu.isDate(tgl)) return sendJSON(res, 400, { error: 'Tanggal tidak valid.' });
         let rep;
         try { rep = await ambilKasir(tgl, tgl, true); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        const keuData = readJSON(KEUANGAN_FILE);
         const rencana = penjualan.rencanaCatat(rep, tgl).map((x) => Object.assign(x, { sudah: keu.sudahDicatat(keuData, x.ref.tipe, x.ref.id) }));
-        return sendJSON(res, 200, { tgl, rencana, akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), petaAkun: keuData.petaAkun || {} });
+        const konflik = penjualan.periksaCatatan(keuData, tgl, rencana).konflik.map((t) => ({ kategori: t.kategori, metode: t.metode || 'Tunai', jumlah: t.jumlah, ref: t.ref.id }));
+        return sendJSON(res, 200, { tgl, rencana, konflik, akun: keuData.akun.map((a) => ({ id: a.id, nama: a.nama })), petaAkun: keuData.petaAkun || {} });
       }
       if (pathName === '/api/penjualan/catat' && req.method === 'POST') {
         const body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8') || '{}');
@@ -3397,6 +3400,8 @@ function reasonLabelAbsen(reason) {
         let rep;
         // Selalu ambil data terbaru dari kasir saat mencatat (bukan dari cache), jumlahnya dihitung server.
         try { rep = await ambilKasir(body.tgl, body.tgl, true); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        // Baca ulang setelah operasi jaringan: jangan menimpa transaksi yang masuk saat menunggu kasir.
+        const keuData = readJSON(KEUANGAN_FILE);
         const akunPer = {};
         for (const k of keu.METODE_BAYAR.concat('refund')) {
           const v = body.akun && body.akun[k];
