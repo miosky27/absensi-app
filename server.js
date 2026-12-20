@@ -37,6 +37,18 @@ const PORT = process.env.PORT || 3000;
 if(process.env.HUB_STORAGE==='sqlite'&&process.env.POS_DATABASE_URL)throw Error('Jangan gabungkan SQLite dengan POS_DATABASE_URL; migrasi PostgreSQL terpisah diperlukan.');
 const {stagingCredentials}=require('./lib/login');
 const stagingLogin=stagingCredentials(DATA_DIR,process.env);
+const cutoverRoot=process.env.HUB_EXPECT_DISK_ROOT;
+let cutoverReport=null;
+if(cutoverRoot){
+  try{
+    cutoverReport=require('./lib/cutover').preflight(DATA_DIR,cutoverRoot);
+    console.log('HUB_CUTOVER_PREFLIGHT '+JSON.stringify(cutoverReport));
+  }catch(e){
+    // Log only the safe error classification; malformed JSON can contain personal data.
+    console.error('HUB_CUTOVER_PREFLIGHT_FAILED '+(e instanceof SyntaxError?'Invalid legacy JSON':e.code||e.message));
+    if(process.env.HUB_STORAGE==='sqlite')throw Error('Production data preflight failed; SQLite startup stopped.');
+  }
+}
 const hubStorage=require('./lib/storage').openStorage(DATA_DIR,process.env.HUB_STORAGE==='sqlite');
 function ensureFile(file, defaultValue) {
   if(hubStorage)return hubStorage.ensure(file,defaultValue);
@@ -82,6 +94,11 @@ if(stagingLogin){
   if(cfg.adminEmail!==stagingLogin.adminEmail||cfg.adminPassword!==stagingLogin.adminPassword){
     writeMany([[CONFIG_FILE,{...cfg,...stagingLogin}],[SESSIONS_FILE,[]]]);
   }
+}
+if(cutoverRoot&&hubStorage){
+  const counts=require('./lib/cutover').counts(name=>readJSON(path.join(DATA_DIR,name)));
+  if(cutoverReport&&!cutoverReport.alreadyMigrated&&JSON.stringify(counts)!==JSON.stringify(cutoverReport.counts))throw Error('Imported counts do not match preflight');
+  console.log('HUB_CUTOVER_ACTIVE '+JSON.stringify({storage:'sqlite',posRequested:process.env.HUB_POS_ENABLED==='1'&&process.env.HUB_POS_DATA_DIR===DATA_DIR,counts}));
 }
 function readJSON(file) {
   return hubStorage?hubStorage.read(file):JSON.parse(fs.readFileSync(file, 'utf8'));
