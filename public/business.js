@@ -13,6 +13,7 @@ async function loadBusinessDashboard(){
   try{
     const d=await hubApi('/api/business?from='+encodeURIComponent(BUSINESS.from)+'&to='+encodeURIComponent(BUSINESS.to));if(seq!==BUSINESS.seq)return;
     const f=d.finance,r=d.receivables,p=d.pos;
+    const reconcile=d.reconciliation?'<div class="card"><h3 class="card-title">Rekonsiliasi POS ke keuangan</h3><div class="biz-grid">'+bizCard('Hari belum dicatat',bizNum(d.reconciliation.unposted))+bizCard('Hari perlu koreksi',bizNum(d.reconciliation.conflicts))+bizCard('Hari sudah sesuai',bizNum(d.reconciliation.posted))+'</div><button class="btn secondary" data-goto="penjualan">Tinjau & catat penjualan</button></div>':'';
     const cards=[bizCard('Pendapatan tercatat',bizRp(f.income)),bizCard('Beban tercatat',bizRp(f.expense)),bizCard('Selisih pembukuan',bizRp(f.result),'Bukan laba final jika data belum lengkap'),bizCard('Saldo kas saat ini',bizRp(f.balance)),bizCard('Arus kas periode',bizRp(f.cashIn-f.cashOut)),bizCard('Piutang invoice saat ini',bizRp(r.total),r.count+' invoice terbuka')].join('');
     let posHtml='';
     if(p){
@@ -23,10 +24,10 @@ async function loadBusinessDashboard(){
     } else posHtml='<div class="card"><h3 class="card-title">Data POS</h3><p class="hint">'+bizEsc(d.posError||'POS terintegrasi belum diaktifkan pada lingkungan ini.')+'</p></div>';
     const link=(label,view)=>'<button class="btn secondary" data-pos-open="'+view+'">'+label+'</button>';
     const cash=f.accounts.filter(a=>a.saldo<0).map(a=>bizEsc(a.nama)+': '+bizRp(a.saldo)).join(' · ');
-    paint('<div class="biz-stack"><div class="biz-grid">'+cards+'</div>'+(cash?'<div class="card"><b>Perlu rekonsiliasi akun</b><div class="hint">'+cash+'</div></div>':'')+(r.late?'<div class="card"><b>Piutang lewat jatuh tempo '+bizRp(r.late)+'</b> <button class="btn secondary small" data-goto="invoice">Tinjau invoice</button></div>':'')+(d.posEnabled?'<div class="card"><h3 class="card-title">Modul operasional</h3><div class="biz-links">'+link('Kasir','kasir')+link('Pesanan','pesanan')+link('Central Kitchen','dapur')+link('Stok & distribusi','stok')+link('Produk & HPP','produk')+link('Retur & waste','retur')+link('Promo','promo')+link('Laporan POS','laporan')+'<button class="btn secondary" id="bizRecipeLinks">Hubungkan resep & produk</button></div></div>':'')+posHtml+'</div>');
+    paint('<div class="biz-stack"><div class="biz-grid">'+cards+'</div>'+(cash?'<div class="card"><b>Perlu rekonsiliasi akun</b><div class="hint">'+cash+'</div></div>':'')+(r.late?'<div class="card"><b>Piutang lewat jatuh tempo '+bizRp(r.late)+'</b> <button class="btn secondary small" data-goto="invoice">Tinjau invoice</button></div>':'')+(d.posEnabled?'<div class="card"><h3 class="card-title">Modul operasional</h3><div class="biz-links">'+link('Kasir','kasir')+link('Pesanan','pesanan')+link('Central Kitchen','dapur')+link('Bahan & Distribusi','operasi')+link('Stok & distribusi','stok')+link('Produk & HPP','produk')+link('Retur & waste','retur')+link('Promo','promo')+link('Laporan POS','laporan')+'<button class="btn secondary" id="bizRecipeLinks">Hubungkan resep & produk</button><button class="btn secondary" id="bizPeople">Master outlet & karyawan</button></div></div>':'')+reconcile+posHtml+'</div>');
   }catch(e){if(seq===BUSINESS.seq)paint('<div class="card">'+bizEsc(e.message)+'</div>')}
 }
-document.addEventListener('click',e=>{if(e.target.closest('#bizRecipeLinks')){openRecipeMaster();return}const el=e.target.closest('[data-pos-open]');if(el)location.assign('/pos/?hub=1&view='+encodeURIComponent(el.dataset.posOpen))});
+document.addEventListener('click',e=>{if(e.target.closest('#bizPeople')){openPeopleMaster();return}if(e.target.closest('#bizRecipeLinks')){openRecipeMaster();return}const el=e.target.closest('[data-pos-open]');if(el)location.assign('/pos/?hub=1&view='+encodeURIComponent(el.dataset.posOpen))});
 fetch('/api/pos-status').then(r=>r.json()).then(d=>{if(d.enabled)document.querySelectorAll('[data-pos-open][hidden]').forEach(e=>e.hidden=false)}).catch(()=>{});
 
 async function openRecipeMaster(){
@@ -51,5 +52,25 @@ async function openRecipeMaster(){
       if(!confirm('Lepas hubungan resep? HPP POS akan kembali memakai angka manual; struk lama tetap tersimpan.'))return;
       b.disabled=true;try{await hubApi('/api/business/recipe-links',{method:'POST',body:{productId:b.dataset.recipeUnlink,recipeId:null}});await openRecipeMaster()}catch(e){document.getElementById('hubModalMsg').textContent=e.message;b.disabled=false}
     });
+  }catch(e){alert(e.message)}
+}
+
+async function openPeopleMaster(tab='outlet'){
+  try{
+    const m=await hubApi('/api/business/people'),opt=(v,n)=>'<option value="'+bizEsc(v)+'">'+bizEsc(n)+'</option>';
+    const locations=m.locations.filter(l=>!m.outlets.some(o=>o.hubLocation===l.name));
+    const outlets=m.outlets.filter(o=>o.hubLocation);
+    const outRows=m.outlets.map(o=>'<div class="biz-record"><b>'+bizEsc(o.n)+'</b><span class="hint">'+bizEsc(o.hubLocation?'Terhubung':'Belum terhubung')+'</span></div>').join('');
+    const users=m.accounts.map(a=>'<div class="biz-record"><div><b>'+bizEsc(a.name)+'</b><div class="hint">'+bizEsc(a.role)+' · '+bizEsc(m.outlets.find(o=>o.id===a.out)?.n||a.kk||'')+'</div></div><span class="hint">'+(a.hubPhone?(a.enabled?'Aktif':'Nonaktif di HR'):'Belum terkait HR')+'</span></div>').join('');
+    const locFields='<div class="field"><label for="bizLoc">Lokasi Hub (absensi)</label><select id="bizLoc"><option value="">Pilih lokasi</option>'+locations.map(x=>opt(x.name,x.name)).join('')+'</select></div><div class="field"><label for="bizOut">Outlet POS</label><select id="bizOut"><option value="">Buat outlet baru</option>'+m.outlets.filter(o=>!o.hubLocation).map(o=>opt(o.id,o.n)).join('')+'</select></div>';
+    const employeeFields='<div class="field"><label for="bizEmp">Karyawan aktif di HR</label><select id="bizEmp"><option value="">Pilih karyawan</option>'+m.employees.map(e=>opt(e.phone,e.name+' · '+(e.position||'')+' '+(e.location||''))).join('')+'</select></div><div class="field"><label for="bizRole">Hak akses</label><select id="bizRole">'+['Kasir','SPV','Produksi','Gudang'].map(x=>opt(x,x)).join('')+'</select></div><div class="field" id="bizOutField"><label for="bizEmpOut">Outlet</label><select id="bizEmpOut"><option value="">Pilih outlet</option>'+outlets.map(o=>opt(o.id,o.n)).join('')+'</select></div><div class="field" id="bizKitField" hidden><label for="bizEmpKit">Dapur</label><select id="bizEmpKit">'+opt('KB','Kue basah')+opt('RT','Roti & cake')+'</select></div><div class="field"><label for="bizEmpPw">Password POS (minimal 8 karakter, kosong jika akun lama)</label><input type="password" id="bizEmpPw" autocomplete="new-password"></div>';
+    const toggle='<div class="biz-links"><button class="btn '+(tab==='outlet'?'':'secondary')+'" id="bizTabOutlet">Outlet</button><button class="btn '+(tab==='employee'?'':'secondary')+'" id="bizTabEmployee">Karyawan</button></div>';
+    const html=toggle+(tab==='outlet'?'<p class="hint">Pilih hanya lokasi yang benar-benar menjual produk. Identitas outlet lama dipertahankan saat nama absensi dihubungkan.</p><div class="card">'+(outRows||bizEmpty('Belum ada outlet'))+'</div>'+locFields+(!locations.length?'<p class="hint">Tambahkan lokasi pada Pengaturan Hub terlebih dahulu.</p>':''):'<p class="hint">Karyawan diambil dari HR. Pilih hak akses dan lokasi secara eksplisit. Akun POS dinonaktifkan otomatis ketika karyawan nonaktif di HR. Password POS terpisah dari absensi.</p><div class="card">'+(users||bizEmpty('Belum ada akun POS karyawan'))+'</div>'+employeeFields);
+    hubOpen('Master outlet & karyawan',html,'Simpan',tab==='outlet'&&!locations.length||tab==='employee'&&!m.employees.length?null:async()=>{
+      const body=tab==='outlet'?{action:'outlet',location:hubVal('bizLoc'),outletId:hubVal('bizOut')}:{action:'employee',phone:hubVal('bizEmp'),role:hubVal('bizRole'),outlet:hubVal('bizEmpOut'),kitchen:hubVal('bizEmpKit'),password:hubVal('bizEmpPw')};
+      await hubApi('/api/business/people',{method:'POST',body});
+    },()=>openPeopleMaster(tab));
+    document.getElementById('bizTabOutlet').onclick=()=>openPeopleMaster('outlet');document.getElementById('bizTabEmployee').onclick=()=>openPeopleMaster('employee');
+    if(tab==='employee')document.getElementById('bizRole').onchange=e=>{const k=['Produksi','Gudang'].includes(e.target.value);document.getElementById('bizKitField').hidden=!k;document.getElementById('bizOutField').hidden=k};
   }catch(e){alert(e.message)}
 }
