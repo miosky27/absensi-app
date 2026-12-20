@@ -37,7 +37,7 @@ function kasirPalsu(mode = 'normal') {
 }
 
 async function startHub(env) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-inv-'));
+  const dataDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'absensi-test-inv-')), 'new-data');
   const port = await portKosong();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), ...env }, stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
