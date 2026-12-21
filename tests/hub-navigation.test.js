@@ -71,5 +71,13 @@ test('Customer master has its own navigation and no duplicate manager inside inv
  const html=read('public/admin.html'),ui=read('public/customers.js');
  assert.match(html,/data-page="pelanggan"/);assert.match(html,/id="page-pelanggan"/);
  assert.doesNotMatch(html,/data-invtab="pelanggan"|INV_VIEW\.pelanggan|invFPelBaru/);
- assert.match(ui,/\/api\/customers/);assert.match(ui,/Riwayat belanja/);assert.match(ui,/Poin belanja/);
+ assert.match(ui,/\/api\/customers/);assert.match(ui,/Riwayat belanja/);assert.match(ui,/Saldo poin/);
+});
+test('POS totals apply points instead of automatic promo and manual discount',()=>{
+ const html=read('pos/public/index.html'),src=html.slice(html.indexOf('function totals('),html.indexOf('function fresh('));
+ const items=[{id:'p',qty:2}],cart={items,cust:{id:'customer'},pointUsed:1000,mode:'retail'};
+ const ctx=vm.createContext({S:{cart,cfg:{tax:0,mode:'excl',round:false},promos:[{}]},PR:{p:{price:20000}},calcPromos:()=>({amt:5000,list:[{amt:5000}]})});
+ vm.runInContext(src,ctx);
+ let v=ctx.totals(items,{kind:'rp',val:2000});assert.equal(v.total,30000);assert.equal(v.disc,10000);assert.equal(v.pointUsed,1000);assert.equal(v.pdisc,0);assert.equal(v.promos.length,0);
+ cart.pointUsed=0;v=ctx.totals(items,{kind:'rp',val:2000});assert.equal(v.total,33000);assert.equal(v.pdisc,5000);assert.equal(v.pointUsed,undefined);
 });
