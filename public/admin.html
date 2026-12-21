@@ -935,14 +935,14 @@
       </div>
 
 <div id="page-produksi" class="page" style="display:none"><div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Produksi</h2><div class="page-sub">Rencana produksi, pemakaian bahan dan pesanan dapur</div></div></div></div><div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="operasi:production" hidden>Rencana & produksi</button><button type="button" class="btn secondary" data-pos-open="dapur" hidden>Pesanan dapur</button></div></div>
-<div id="page-persediaan" class="page" style="display:none"><div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Persediaan</h2><div class="page-sub">Stok bahan baku, barang jadi, per outlet, opname dan kerugian</div></div></div></div><div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="operasi:raw" hidden>Bahan baku</button><button type="button" class="btn secondary" data-pos-open="operasi:finished" hidden>Produk jadi · Dapur</button><button type="button" class="btn secondary" data-pos-open="stok" hidden>Produk jadi · Outlet & counter</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur</button></div></div>
+<div id="page-persediaan" class="page" style="display:none"><div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Persediaan</h2><div class="page-sub">Stok bahan baku, barang jadi, per outlet, opname dan kerugian</div></div></div></div><div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="master-bahan" hidden>Master bahan baku</button><button type="button" class="btn secondary" data-pos-open="produk" hidden>Master produk jadi</button><button type="button" class="btn secondary" data-pos-open="operasi:raw" hidden>Stok bahan baku</button><button type="button" class="btn secondary" data-pos-open="operasi:finished" hidden>Produk jadi · Dapur</button><button type="button" class="btn secondary" data-pos-open="stok" hidden>Produk jadi · Outlet & counter</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur</button></div><div id="inventoryMasterBody" hidden><div class="empty">Memuat…</div></div></div>
 <div id="page-distribusi" class="page" style="display:none"><div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Distribusi</h2><div class="page-sub">Pengiriman dari central kitchen ke outlet dan counter</div></div></div></div><div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="operasi:distribution" hidden>Pengiriman & penerimaan</button></div></div>
       <div id="page-penjualan" class="page" style="display:none">
         <div class="page-head">
           <div class="title-wrap"><div><h2 class="page-title">Penjualan &amp; Kasir</h2><div class="page-sub">Diambil otomatis dari aplikasi kasir, ditambah pembayaran invoice</div></div></div>
           <div class="page-head-actions"><button class="btn secondary" type="button" data-pj-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button><button class="btn secondary" type="button" data-pj-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button></div>
         </div>
-        <div class="card nav-module-links" data-pos-open-group><button type="button" class="btn secondary" data-pos-native="penjualan" hidden>Ringkasan penjualan</button><button type="button" class="btn secondary" data-pos-open="kasir" hidden>Terminal kasir</button><button type="button" class="btn secondary" data-pos-open="produk" hidden>Produk &amp; harga</button><button type="button" class="btn secondary" data-pos-open="promo" hidden>Promo</button><button type="button" class="btn secondary" data-pos-open="laporan" hidden>Laporan POS</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur &amp; waste</button></div><div id="pjBody"><div class="empty">Memuat…</div></div>
+        <div class="card nav-module-links" data-pos-open-group><button type="button" class="btn secondary" data-pos-native="penjualan" hidden>Ringkasan penjualan</button><button type="button" class="btn secondary" data-pos-open="kasir" hidden>Terminal kasir</button><button type="button" class="btn secondary" data-pos-open="promo" hidden>Promo</button><button type="button" class="btn secondary" data-pos-open="laporan" hidden>Laporan POS</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur &amp; waste</button></div><div id="pjBody"><div class="empty">Memuat…</div></div>
       </div>
 
       <div id="page-invoice" class="page" style="display:none">
@@ -960,12 +960,13 @@
 
       <div id="page-hpp" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><div><h2 class="page-title">HPP &amp; Resep</h2><div class="page-sub">Bahan baku, resep, dan kalkulasi harga pokok produksi</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">HPP &amp; Resep</h2><div class="page-sub">Resep dan kalkulasi harga pokok dari master persediaan</div></div></div>
           <div class="page-head-actions"><button class="btn secondary" type="button" data-hpp-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button><button class="btn secondary" type="button" data-hpp-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button></div>
         </div>
         <div class="seg" id="hppTabs">
-          <div class="tab active" data-hpptab="produk">Produk & Resep</div>
-          <div class="tab" data-hpptab="bahan">Bahan Baku</div>
+          <div class="tab active" data-hpptab="produk">Resep produksi</div>
+          <button type="button" class="btn secondary" data-pos-native="master-bahan">Master bahan baku</button>
+          <button type="button" class="btn secondary" data-recipe-links>Hubungkan resep ke produk</button>
         </div>
         <div id="hppBody"><div class="empty">Memuat…</div></div>
       </div>
@@ -1030,7 +1031,7 @@
             <button class="btn" id="saveCfgBtn">Simpan Pengaturan</button>
           </div>
         </div>
-        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="setting" hidden>Pengaturan manajemen</button><button type="button" class="btn secondary" data-pos-open="setelan" hidden>Pengaturan POS</button></div>
+        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="setting" hidden>Pengaturan manajemen</button><button type="button" class="btn secondary" data-pos-open="setelan" hidden>Pengaturan POS</button><button type="button" id="bizPeople" class="btn secondary" data-pos-dependent hidden>Master outlet &amp; karyawan POS</button></div>
         <div class="settings-grid" id="hubNativeSettings">
           <div class="card">
             <div class="card-head"><h3 class="card-title"><span class="desk-only">Lokasi Kantor/Cabang &amp; Shift</span><span class="mob-only">Lokasi &amp; Shift</span></h3><button class="btn secondary small" id="addLocBtn" type="button"><svg class="ic" style="width:15px;height:15px"><use href="#i-plus"/></svg>Tambah Lokasi</button></div>
@@ -3909,14 +3910,14 @@ async function hppApi(pathName, opts = {}) {
 }
 
 async function loadHpp() {
-  try { HPP.data = await hppApi('/api/hpp'); } catch (e) { document.getElementById('hppBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; return; }
+  try { HPP.data = await hppApi('/api/hpp'); } catch (e) { for(const id of ['hppBody','inventoryMasterBody']) document.getElementById(id).innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; return; }
   hppRender();
 }
 
 const HPP_VIEW = {};
 HPP_VIEW.bahan = () => {
   const list = HPP.data.bahan;
-  return `<div class="card"><div class="card-head"><h3 class="card-title">Bahan Baku</h3><button class="btn small" type="button" data-hpp-act="bahan"><svg class="ic"><use href="#i-plus"/></svg>Tambah bahan</button></div>
+  return `<div class="card"><div class="card-head"><h3 class="card-title">Master bahan baku</h3><button class="btn small" type="button" data-hpp-act="bahan"><svg class="ic"><use href="#i-plus"/></svg>Tambah bahan</button></div>
     <table class="rtable"><thead><tr><th>Nama</th><th>Satuan</th><th class="num">Harga per Satuan</th><th>Status</th><th class="num">Aksi</th></tr></thead><tbody>
     ${list.map((b) => { const statusBadge = b.aktif === false ? '<span class="badge muted">Nonaktif</span>' : '<span class="badge hadir">Aktif</span>'; return `<tr${b.aktif === false ? ' style="opacity:.55"' : ''}><td class="strong">${esc(b.nama)}</td><td>${esc(b.satuan)}</td><td class="num">${keuRp(b.harga)}</td><td>${statusBadge}</td>
     <td class="num"><button class="btn secondary small" type="button" data-hpp-act="bahan" data-id="${esc(b.id)}">Ubah</button> <button class="btn secondary small" type="button" data-hpp-act="bahan-aktif" data-id="${esc(b.id)}" data-aktif="${b.aktif === false ? '1' : '0'}">${b.aktif === false ? 'Aktifkan' : 'Nonaktifkan'}</button></td>
@@ -3935,9 +3936,9 @@ HPP_VIEW.produk = () => {
         <div class="rcard-line">${r.porsiHasil} unit/batch · Buffer ${r.bufferPersen}% · Saran harga ${keuRp(s.hargaJual)} · Food cost ${s.foodCostPersen}%</div>
         <div class="rcard-actions"><button class="btn secondary" type="button" data-hpp-act="produk-detail" data-id="${esc(p.id)}">Detail</button></div></div></td></tr>`;
   };
-  return `<div class="card"><div class="card-head"><h3 class="card-title">Produk & Resep</h3><button class="btn small" type="button" data-hpp-act="produk"><svg class="ic"><use href="#i-plus"/></svg>Tambah produk</button></div>
+  return `<div class="card"><div class="card-head"><h3 class="card-title">Resep produksi</h3><button class="btn small" type="button" data-hpp-act="produk"><svg class="ic"><use href="#i-plus"/></svg>Tambah resep</button></div>
     <div class="table-wrap"><table class="rtable"><thead><tr><th>Produk</th><th class="num">Unit Hasil</th><th class="num">Buffer</th><th class="num">HPP/Unit</th><th class="num">Saran Harga (+40%)</th><th class="num">Food Cost %</th><th class="num">Aksi</th></tr></thead><tbody>
-    ${list.length ? list.map(row).join('') : '<tr><td colspan="7" class="muted">Belum ada produk. Tambah bahan baku dulu, baru buat resep produk.</td><td class="m-card muted">Belum ada produk. Tambah bahan baku dulu, baru buat resep produk.</td></tr>'}
+    ${list.length ? list.map(row).join('') : '<tr><td colspan="7" class="muted">Belum ada resep. Tambah bahan baku di Persediaan, lalu buat resep.</td><td class="m-card muted">Belum ada resep. Tambah bahan baku di Persediaan, lalu buat resep.</td></tr>'}
     </tbody></table></div></div>`;
 };
 
@@ -3945,7 +3946,8 @@ function hppRender() {
   document.querySelectorAll('#hppTabs .tab').forEach((t) => t.classList.toggle('active', t.dataset.hpptab === HPP.tab));
   const body = document.getElementById('hppBody');
   if (!HPP.data) { body.innerHTML = '<div class="empty">Memuat…</div>'; return; }
-  body.innerHTML = HPP_VIEW[HPP.tab]();
+  body.innerHTML = HPP_VIEW.produk();
+  document.getElementById("inventoryMasterBody").innerHTML = HPP_VIEW.bahan();
 }
 
 // ---- Modal ----
@@ -4045,14 +4047,14 @@ function hppFormProdukBody() {
     <div class="card flat-m" id="hppPreviewBox" style="margin-top:14px"></div>`;
 }
 function hppFormProduk(id) {
-  if (!HPP.data.bahan.length) return alert('Tambah bahan baku dulu di tab Bahan Baku, sebelum bikin resep.');
+  if (!HPP.data.bahan.length) return alert('Tambah bahan baku di Persediaan → Master bahan baku, sebelum bikin resep.');
   const p = id ? HPP.data.produk.find((x) => x.id === id) : null;
   hppFormState = {
     nama: p ? p.nama : '', porsiHasil: p ? p.porsiHasil : '', bufferPersen: p ? p.bufferPersen : 0,
     resep: p && p.resep.length ? p.resep.map((r) => ({ ...r })) : [{ bahanId: HPP.data.bahan[0].id, jumlah: '' }],
     biayaLain: p ? p.biayaLain.map((x) => ({ ...x })) : [],
   };
-  hppOpen(id ? 'Ubah produk & resep' : 'Tambah produk & resep', hppFormProdukBody(), 'Simpan', async () => {
+  hppOpen(id ? 'Ubah resep' : 'Tambah resep', hppFormProdukBody(), 'Simpan', async () => {
     const body = {
       id: id || undefined,
       nama: hppVal('hppPNama'),
@@ -4124,7 +4126,7 @@ async function hppHandleAct(act) {
   if (a === 'produk-detail') return hppDetailProduk(id);
   if (a === 'produk-aktif') { try { await hppApi(`/api/hpp/produk/${encodeURIComponent(id)}/aktif`, { method: 'POST', body: { aktif: act.dataset.aktif === '1' } }); hppClose(); await loadHpp(); } catch (err) { alert(err.message); } return; }
 }
-document.getElementById('page-hpp').addEventListener('click', (e) => {
+for (const pageId of ['page-hpp','inventoryMasterBody']) document.getElementById(pageId).addEventListener('click', (e) => {
   const tab = e.target.closest('[data-hpptab]');
   if (tab) { HPP.tab = tab.dataset.hpptab; hppRender(); return; }
   const exp = e.target.closest('[data-hpp-exp]'); if (exp) return hppExport(exp.dataset.hppExp);
