@@ -955,7 +955,7 @@
           <div class="tab" data-invtab="pelanggan">Pelanggan</div>
           <div class="tab" data-invtab="profil">Kop Invoice</div>
         </div>
-        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="invoice" hidden>Invoice &amp; pelanggan</button><button type="button" class="btn secondary" data-pos-open="pesanan" hidden>Pesanan POS</button><button type="button" class="btn secondary" data-pos-open="wa" hidden>Pesanan WhatsApp</button></div><div id="invBody"><div class="empty">Memuat…</div></div>
+        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="invoice" hidden>Invoice &amp; pelanggan</button><button type="button" class="btn secondary" data-pos-open="pesanan" hidden>Nota & piutang POS</button><button type="button" class="btn secondary" data-pos-open="wa" hidden>Pesanan WhatsApp</button></div><div id="invBody"><div class="empty">Memuat…</div></div>
       </div>
 
       <div id="page-hpp" class="page" style="display:none">
@@ -4787,16 +4787,16 @@ function pjRender() {
   const semua = !R.toko;
   const row = (d) => {
     const st = semua ? PJ_CATAT[d.catat] : null;
-    const tombol = semua && d.catat !== 'sudah' && (d.penjualan || d.po || d.refund || d.catat === 'selisih') ? `<button class="btn small" type="button" data-pj-act="catat" data-tgl="${d.tgl}">${d.catat === 'selisih' ? 'Tinjau selisih' : 'Catat ke Keuangan'}</button>` : '';
-    return `<tr><td class="strong">${keuTgl(d.tgl)}</td><td class="num">${d.struk}</td><td class="num">${keuRp(d.penjualan)}</td><td class="num">${d.po ? keuRp(d.po) : '-'}</td><td class="num">${d.invoice ? keuRp(d.invoice) : '-'}</td><td class="num">${d.refund ? '-' + keuRp(d.refund) : '-'}</td><td class="num strong">${keuRp(d.bersih)}</td><td>${st ? `<span class="badge ${st[1]}">${st[0]}</span>${d.catat === 'selisih' ? `<div class="muted" style="font-size:11px">tercatat ${keuRp(d.tercatat)}</div>` : ''}` : '-'}</td><td class="num">${tombol}</td>
+    const tombol = semua && d.catat !== 'sudah' && (d.kasRetail || d.po || d.refund || d.catat === 'selisih') ? `<button class="btn small" type="button" data-pj-act="catat" data-tgl="${d.tgl}">${d.catat === 'selisih' ? 'Tinjau selisih' : 'Catat ke Keuangan'}</button>` : '';
+    return `<tr><td class="strong">${keuTgl(d.tgl)}</td><td class="num">${d.struk}</td><td class="num">${keuRp(d.penjualan)}<div class="hint">Diterima ${keuRp(d.kasRetail)}</div></td><td class="num">${d.po ? keuRp(d.po) : '-'}</td><td class="num">${d.invoice ? keuRp(d.invoice) : '-'}</td><td class="num">${d.refund ? '-' + keuRp(d.refund) : '-'}</td><td class="num strong">${keuRp(d.bersih)}</td><td>${st ? `<span class="badge ${st[1]}">${st[0]}</span>${d.catat === 'selisih' ? `<div class="muted" style="font-size:11px">tercatat ${keuRp(d.tercatat)}</div>` : ''}` : '-'}</td><td class="num">${tombol}</td>
       <td class="m-card"><div class="rcard"><div class="rcard-top"><span class="strong">${keuTgl(d.tgl)}</span><div class="rcard-right"><div class="t">${keuRp(d.bersih)}</div></div></div>
-        <div class="rcard-line">${d.struk} struk · kasir ${keuRp(d.penjualan)}${d.po ? ' · PO ' + keuRp(d.po) : ''}${d.invoice ? ' · invoice ' + keuRp(d.invoice) : ''}${d.refund ? ' · refund -' + keuRp(d.refund) : ''}</div>
+        <div class="rcard-line">${d.struk} nota · penjualan ${keuRp(d.penjualan)} · diterima ${keuRp(d.kasRetail)}${d.po ? ' · PO ' + keuRp(d.po) : ''}${d.invoice ? ' · invoice ' + keuRp(d.invoice) : ''}${d.refund ? ' · refund -' + keuRp(d.refund) : ''}</div>
         ${st ? `<div class="rcard-line" style="margin-top:6px"><span class="badge ${st[1]}">${st[0]}</span></div>` : ''}${tombol ? `<div class="rcard-actions">${tombol}</div>` : ''}</div></td></tr>`;
   };
   body.innerHTML = head + `<div class="kpi-grid">
-      <div class="kpi primary"><div class="lbl">Total pemasukan penjualan</div><div class="num">${keuRp(T.bersih)}</div><div class="sub">${keuTgl(R.from)} – ${keuTgl(R.to)}${R.toko ? ' · ' + esc((outlets.find((o) => o.id === R.toko) || {}).n || '') : ''}</div></div>
-      <div class="kpi"><div class="lbl">Penjualan kasir</div><div class="num">${keuRp(T.penjualan)}</div><div class="sub">${T.struk} struk · rata-rata ${keuRp(T.rataStruk)}</div></div>
-      <div class="kpi"><div class="lbl">Pre-order kasir (DP/lunas)</div><div class="num">${keuRp(T.po)}</div></div>
+      <div class="kpi primary"><div class="lbl">Kas masuk bersih penjualan</div><div class="num">${keuRp(T.bersih)}</div><div class="sub">${keuTgl(R.from)} – ${keuTgl(R.to)}${R.toko ? ' · ' + esc((outlets.find((o) => o.id === R.toko) || {}).n || '') : ''}</div></div>
+      <div class="kpi"><div class="lbl">Penjualan kasir</div><div class="num">${keuRp(T.penjualan)}</div><div class="sub">${T.struk} nota · diterima ${keuRp(T.kasRetail)}</div></div>
+      <div class="kpi"><div class="lbl">Pembayaran nota pesanan</div><div class="num">${keuRp(T.po)}</div></div>
       <div class="kpi"><div class="lbl">${semua ? 'Invoice dibayar' : 'Refund'}</div><div class="num">${semua ? keuRp(T.invoice) : '-' + keuRp(T.refund)}</div>${semua && T.refund ? `<div class="sub">refund -${keuRp(T.refund)}</div>` : ''}</div>
     </div>
     <div class="keu-cols">
@@ -4804,7 +4804,7 @@ function pjRender() {
       <div class="card"><h3 class="card-title" style="margin-bottom:10px">Per toko</h3><table class="keu-lr"><thead><tr><th>Toko</th><th class="num">Struk</th><th class="num">Penjualan</th><th class="num">PO</th></tr></thead><tbody>${R.perToko.map((t) => `<tr><td>${esc(t.nama)}</td><td class="num">${t.struk}</td><td class="num">${keuRp(t.penjualan)}</td><td class="num">${t.po ? keuRp(t.po) : '-'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Belum ada</td></tr>'}</tbody></table></div>
     </div>
     <div class="card"><div class="card-head"><h3 class="card-title">Per hari</h3>${semua ? '<span class="hint">Catat ke Keuangan = penjualan kasir hari itu masuk kas per metode bayar</span>' : '<span class="hint">Pencatatan ke Keuangan hanya dari tampilan "Semua toko"</span>'}</div>
-      <div class="table-wrap"><table class="rtable"><thead><tr><th>Tanggal</th><th class="num">Struk</th><th class="num">Kasir</th><th class="num">Pre-order</th><th class="num">Invoice</th><th class="num">Refund</th><th class="num">Bersih</th><th>Keuangan</th><th></th></tr></thead><tbody>
+      <div class="table-wrap"><table class="rtable"><thead><tr><th>Tanggal</th><th class="num">Struk</th><th class="num">Penjualan kasir</th><th class="num">Bayar pesanan</th><th class="num">Invoice</th><th class="num">Refund</th><th class="num">Kas bersih</th><th>Keuangan</th><th></th></tr></thead><tbody>
       ${hari.length ? hari.map(row).join('') : '<tr><td colspan="9" class="muted">Tidak ada penjualan pada periode ini.</td><td class="m-card muted">Tidak ada penjualan pada periode ini.</td></tr>'}
       </tbody></table></div></div>`;
   pjBind();

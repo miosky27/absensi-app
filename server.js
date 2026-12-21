@@ -1356,7 +1356,7 @@ const server = http.createServer(async (req, res) => {
 
       let pos=null,posError=null,reconciliation=null;
       if(embeddedPos){try{pos=await embeddedPos.businessReport(from,to);const rr=penjualan.rekap(await embeddedPos.salesReport(from,to),k);reconciliation={unposted:rr.perHari.filter(x=>x.catat==='belum').length,conflicts:rr.perHari.filter(x=>x.catat==='selisih').length,posted:rr.perHari.filter(x=>x.catat==='sudah').length}}catch(e){posError=e.message}}
-      return sendJSON(res,200,{from,to,target:readJSON(TARGETS_FILE)[from+'|'+to]??null,finance:{income:f.totalPendapatan,expense:f.totalBeban,result:f.labaBersih,labor,expenseCategories:f.beban,cashIn:f.kasMasuk,cashOut:f.kasKeluar,accounts,balance:accounts.reduce((s,a)=>s+a.saldo,0)},receivables:{count:open.length,total:open.reduce((s,x)=>s+x.sisa,0),late:open.filter(x=>x.telat).reduce((s,x)=>s+x.sisa,0)},reconciliation,dataQuality,storage:hubStorage?'sqlite':'json',recipeCount:h.produk.filter(p=>p.aktif!==false).length,pos,posError,posEnabled:!!embeddedPos});
+      return sendJSON(res,200,{from,to,target:readJSON(TARGETS_FILE)[from+'|'+to]??null,finance:{income:f.totalPendapatan,expense:f.totalBeban,result:f.labaBersih,labor,expenseCategories:f.beban,cashIn:f.kasMasuk,cashOut:f.kasKeluar,accounts,balance:accounts.reduce((s,a)=>s+a.saldo,0)},receivables:{count:open.length+(pos?.receivables?.count||0),total:open.reduce((s,x)=>s+x.sisa,0)+(pos?.receivables?.total||0),late:open.filter(x=>x.telat).reduce((s,x)=>s+x.sisa,0)+(pos?.receivables?.late||0)},reconciliation,dataQuality,storage:hubStorage?'sqlite':'json',recipeCount:h.produk.filter(p=>p.aktif!==false).length,pos,posError,posEnabled:!!embeddedPos});
     }
 
     // ---- Public config (tanpa password admin, tanpa daftar nomor) ----
