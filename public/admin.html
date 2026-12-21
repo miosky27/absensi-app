@@ -88,7 +88,6 @@
   .side-item:hover { background:rgba(255,255,255,.06); }
   .side-item.active { background:var(--plum); color:#fff; }
   .side-item .side-badge { margin-left:auto; background:var(--gold); color:#4b2a00; font-size:11px; font-weight:800; min-width:22px; height:20px; border-radius:999px; display:none; align-items:center; justify-content:center; padding:0 6px; }
-  .side-item.only-mobile { display:none; }
   .side-logout { margin-top:auto; }
   .main-content { flex:1; min-width:0; padding:28px 32px 48px; position:relative; }
   .app-actions { position:absolute; top:26px; right:32px; display:flex; align-items:center; gap:12px; z-index:30; }
@@ -243,13 +242,6 @@
     .login-card .btn { width:100%; }
 
     .app-shell { display:block; }
-    .sidebar { position:fixed; top:auto; bottom:0; left:0; right:0; width:100%; height:auto; flex-direction:row; padding:8px 8px calc(8px + env(safe-area-inset-bottom)); gap:2px; z-index:45; background:#fff; border-top:1px solid var(--line); justify-content:space-around; }
-    .sidebar-logo, .side-item.desktop-only { display:none; }
-    .side-item.only-mobile { display:flex; }
-    .side-item { flex:1; flex-direction:column; gap:4px; padding:8px 4px; font-size:10px; color:#8a7b85; border-radius:12px; text-align:center; }
-    .side-item:hover { background:none; }
-    .side-item.active { background:var(--plum-50); color:var(--plum); }
-    .side-item .side-badge { display:none !important; }
     .main-content { padding:20px 16px 100px; }
     body.on-dashboard .app-actions { top:18px; right:16px; }
     body.on-dashboard .bell-btn { width:40px; height:40px; background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.2); color:#fff; }
@@ -257,8 +249,6 @@
     body.on-dashboard .admin-pill span, body.on-dashboard .admin-pill svg { display:none; }
     .notif-dropdown { position:fixed; top:68px; left:12px; right:12px; width:auto; }
     #page-dashboard .page-head { padding-right:0; }
-    .side-item[data-page="dashboard"] { order:1; } .side-item[data-page="pegawai"] { order:2; }
-    .side-item[data-page="absensi"] { order:3; } .side-item[data-page="gaji"] { order:4; } .side-item[data-page="lainnya"] { order:5; }
     .toolbar .field { flex:1 1 calc(50% - 10px); min-width:calc(50% - 10px); }
     .toolbar .spacer { display:none; }
     #loadGajiBtn { display:none; }
@@ -316,13 +306,6 @@
     .modal-grid { grid-template-columns:1fr; }
     .export-grid { grid-template-columns:1fr 1fr; }
     .summary-line { display:none; }
-    .lainnya-hero { background:var(--plum-900); color:#fff; border-radius:16px; padding:16px; display:flex; gap:12px; align-items:center; margin-bottom:12px; }
-    .lainnya-hero .avatar { background:var(--gold); color:#4b2a00; width:44px; height:44px; border-radius:12px; }
-    .lainnya-item { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:10px; cursor:pointer; font-weight:600; }
-    .lainnya-item .ic-box { width:34px; height:34px; border-radius:10px; background:var(--plum-50); color:var(--plum); display:flex; align-items:center; justify-content:center; }
-    .lainnya-item .badge { margin-left:auto; }
-    .lainnya-item .chev { margin-left:auto; color:var(--muted); }
-    .lainnya-item .badge + .chev { margin-left:8px; }
     .m-filter { display:flex; gap:8px; overflow-x:auto; margin-bottom:12px; }
     .m-filter .tab { padding:8px 14px; border-radius:999px; background:#fff; border:1px solid var(--line); font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer; }
     .m-filter .tab.active { background:var(--plum); border-color:var(--plum); color:#fff; }
@@ -330,7 +313,6 @@
   }
   @media (min-width: 861px) {
     .mob-only { display:none !important; }
-    #page-lainnya { display:none !important; }
   }
     .jadwal-table { border-collapse:separate; border-spacing:0; font-size:12px; width:max-content; }
     .jadwal-table th, .jadwal-table td { border:1px solid var(--line); padding:4px 6px; text-align:center; min-width:44px; background:#fff; }
@@ -461,6 +443,38 @@
 .biz-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.biz-links button{text-align:left;min-height:47px;white-space:normal}
 .biz-bar{height:7px;border-radius:5px;background:#ede6eb;overflow:hidden;margin:7px 0}.biz-bar i{height:100%;display:block;background:#70365f}
 @media(max-width:600px){.biz-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.biz-value{font-size:17px}.biz-grid .card{padding:12px}.biz-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Navigation: one hierarchy across screen sizes. */
+.sidebar{width:258px;height:100vh;height:100dvh;position:sticky;top:0;padding:20px 12px 12px;gap:12px;flex-direction:column;background:var(--plum-900);color:#fff;overflow:hidden;z-index:60}
+.sidebar-logo{display:flex;align-items:center;gap:10px;padding:0 6px 16px;border-bottom:1px solid #ffffff24;flex-shrink:0}
+.sidebar-logo img{width:48px;max-height:48px;object-fit:contain}.sidebar-logo strong{display:block;font-size:15px;letter-spacing:-.3px}.sidebar-logo small{display:block;font-size:11px;color:#e0cadd;margin-top:2px}
+.nav-close,.nav-toggle{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:11px;font:inherit;cursor:pointer;flex-shrink:0}
+.nav-close{color:white;background:#ffffff10;border:1px solid #ffffff25;margin-left:auto}.nav-toggle{color:var(--plum-900);background:#fff;border:1px solid var(--line-2)}
+.nav-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#a27296 transparent;flex:1}
+.nav-group{border-top:1px solid #ffffff24;padding-top:9px;margin-top:9px}.nav-group h3{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#e4cbdf;margin:1px 10px 6px;font-weight:700}
+.sidebar .side-item{width:100%;min-height:40px;flex:none;flex-direction:row;justify-content:flex-start;align-items:center;gap:10px;border:0;background:transparent;color:#f0e4ee;font:inherit;font-size:13px;font-weight:600;text-align:left;text-decoration:none;padding:9px 10px;border-radius:10px}
+.sidebar .side-item:hover{background:#ffffff13}.sidebar .side-item.active{background:#ffffff20;color:white;box-shadow:inset 3px 0 var(--gold)}.sidebar .side-item .ic{width:18px;height:18px}
+.sidebar .side-item .side-badge:not(:empty){display:inline-flex!important}.sidebar .side-item .side-badge:empty{display:none!important}
+.nav-footer{flex-shrink:0;border-top:1px solid #ffffff24;padding-top:5px}
+.nav-closed .sidebar{display:none}.nav-backdrop{display:none}
+.hub-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:24px;min-height:44px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:35}
+.hub-current{font-size:14px;font-weight:700;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hub-toolbar .app-actions{display:flex;position:relative;top:auto;right:auto;margin-left:auto;gap:8px;z-index:30}
+.hub-toolbar .bell-btn{background:white;color:var(--text);border-color:var(--line-2)}
+#page-dashboard .page-head{padding-right:0}
+.nav-module-links{display:flex;gap:8px;flex-wrap:wrap}
+.nav-module-links:not(:has(button:not([hidden]))){display:none}
+.nav-toggle:focus-visible,.nav-close:focus-visible,.sidebar .side-item:focus-visible{outline:3px solid var(--gold);outline-offset:-2px}
+@media(max-width:860px){
+ .app-shell{display:block}.sidebar{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 40px));height:100dvh;padding:16px 12px calc(12px + env(safe-area-inset-bottom));border:0;justify-content:flex-start;box-shadow:0 0 36px #0004}
+ .sidebar .side-item{min-height:44px}.nav-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:55;background:#1a0b1980}
+ body.nav-drawer-open{overflow:hidden}.main-content{padding:16px 16px 32px}.hub-toolbar{margin-bottom:18px}
+ body.on-dashboard .hub-toolbar .app-actions{top:auto;right:auto}
+ body.on-dashboard .hub-toolbar .bell-btn{background:#fff;border-color:var(--line-2);color:var(--text)}
+ .hub-toolbar .admin-pill span,.hub-toolbar .admin-pill svg{display:none}.hub-toolbar .admin-pill{padding:0 4px}
+ .notif-dropdown{top:68px}.dash-hero{margin:0 0 16px;border-radius:16px}.dash-hero img{display:none}
+}
+
 </style></head>
 <body>
 
@@ -495,6 +509,7 @@
     <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></symbol>
+<symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.5 12h11l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></symbol><symbol id="i-factory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V10l6-4v4l6-4v4l6-4v15zM7 16h2m3 0h2m3 0h2"/></symbol><symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M7.5 5l9 4"/></symbol><symbol id="i-truck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h12v13H3zM15 10h4l3 4v4h-7"/><circle cx="7" cy="18" r="2" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="2" fill="currentColor" stroke="none"/></symbol>
   </defs>
 </svg>
 
@@ -521,27 +536,43 @@
 
 <div id="appArea" style="display:none">
   <div class="app-shell">
-    <nav class="sidebar">
-      <div class="sidebar-logo"><img src="/logo-white.png" alt="Erly's Cake & Bakery" /></div>
-      <div class="side-item active" data-page="dashboard"><svg class="ic"><use href="#i-dashboard"/></svg><span>Dashboard</span></div>
-      <div class="side-item desktop-only" data-page="bisnis"><svg class="ic"><use href="#i-chart"/></svg><span>Dashboard Bisnis</span></div>
-      <div class="side-item desktop-only" data-pos-open="kasir" hidden><svg class="ic"><use href="#i-wallet"/></svg><span>POS / Kasir</span></div>
-      <div class="side-item desktop-only" data-page="keuangan"><svg class="ic"><use href="#i-wallet"/></svg><span>Keuangan</span><span class="side-badge" id="sideBadgeKeu"></span></div>
-      <div class="side-item desktop-only" data-page="penjualan"><svg class="ic"><use href="#i-chart"/></svg><span>Penjualan</span></div>
-      <div class="side-item desktop-only" data-page="invoice"><svg class="ic"><use href="#i-invoice"/></svg><span>Invoice</span><span class="side-badge" id="sideBadgeInv"></span></div>
-      <div class="side-item desktop-only" data-page="hpp"><svg class="ic"><use href="#i-hpp"/></svg><span>HPP / Resep</span></div>
-      <div class="side-item" data-page="pegawai"><svg class="ic"><use href="#i-users"/></svg><span>Karyawan</span></div>
-      <div class="side-item desktop-only" data-page="ijincuti"><svg class="ic"><use href="#i-calendar"/></svg><span>Izin / Cuti</span><span class="side-badge" id="sideBadgeLeave"></span></div>
-      <div class="side-item" data-page="gaji" data-mobile-order="4"><svg class="ic"><use href="#i-card"/></svg><span>Gaji</span></div>
-      <div class="side-item" data-page="absensi"><svg class="ic"><use href="#i-clock"/></svg><span>Absensi</span></div>
-      <div class="side-item desktop-only" data-page="jadwal"><svg class="ic"><use href="#i-calendar"/></svg><span>Jadwal</span></div>
-      <div class="side-item desktop-only" data-page="kasbon"><svg class="ic"><use href="#i-cash"/></svg><span>Kasbon</span><span class="side-badge" id="sideBadgeKasbon"></span></div>
-      <div class="side-item desktop-only" data-page="setting"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></div>
-      <div class="side-item only-mobile" data-page="lainnya"><svg class="ic"><use href="#i-menu"/></svg><span>Lainnya</span></div>
-      <div class="side-item side-logout desktop-only" id="logoutBtn"><svg class="ic"><use href="#i-logout"/></svg><span>Keluar</span></div>
-    </nav>
+    <nav class="sidebar" id="hubSidebar" aria-label="Navigasi Manajemen">
+      <div class="sidebar-logo"><img src="/logo-white.png" alt="Erly's Cake & Bakery"><div><strong>Erly's Hub</strong><small>Manajemen</small></div><button type="button" class="nav-close" id="navClose" aria-label="Tutup navigasi"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="nav-scroll">
+          <button type="button" class="side-item active" data-page="dashboard" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-dashboard"/></svg><span>Dashboard</span></button>
+        <section class="nav-group" aria-label="Operasional"><h3>Operasional</h3>
 
-    <main class="main-content">
+          <button type="button" class="side-item" data-page="penjualan"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span>Penjualan & Kasir</span></button>
+          <button type="button" class="side-item" data-pos-open="dapur" hidden><svg class="ic" aria-hidden="true"><use href="#i-factory"/></svg><span>Produksi</span></button>
+          <button type="button" class="side-item" data-pos-open="stok" hidden><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg><span>Persediaan</span></button>
+          <button type="button" class="side-item" data-pos-open="operasi" hidden><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg><span>Distribusi</span></button>
+          <button type="button" class="side-item" data-page="invoice"><svg class="ic" aria-hidden="true"><use href="#i-invoice"/></svg><span>Pesanan & Invoice</span><span class="side-badge" id="sideBadgeInv"></span></button>
+        </section>
+        <section class="nav-group" aria-label="Keuangan"><h3>Keuangan</h3>
+
+          <button type="button" class="side-item" data-page="keuangan"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>Keuangan</span><span class="side-badge" id="sideBadgeKeu"></span></button>
+          <button type="button" class="side-item" data-page="hpp"><svg class="ic" aria-hidden="true"><use href="#i-hpp"/></svg><span>HPP & Resep</span></button>
+          <button type="button" class="side-item" data-page="bisnis"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Laporan</span></button>
+        </section>
+        <section class="nav-group" aria-label="Sumber Daya Manusia"><h3>Sumber Daya Manusia</h3>
+
+          <button type="button" class="side-item" data-page="pegawai"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Karyawan</span></button>
+          <button type="button" class="side-item" data-page="absensi"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>Absensi</span></button>
+          <button type="button" class="side-item" data-page="jadwal"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Jadwal Kerja</span></button>
+          <button type="button" class="side-item" data-page="ijincuti"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Izin & Cuti</span><span class="side-badge" id="sideBadgeLeave"></span></button>
+          <button type="button" class="side-item" data-page="gaji"><svg class="ic" aria-hidden="true"><use href="#i-card"/></svg><span>Penggajian</span></button>
+          <button type="button" class="side-item" data-page="kasbon"><svg class="ic" aria-hidden="true"><use href="#i-cash"/></svg><span>Kasbon</span><span class="side-badge" id="sideBadgeKasbon"></span></button>
+        </section>
+        <section class="nav-group nav-settings">
+          <button type="button" class="side-item" data-page="setting"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
+        </section>
+      </div>
+      <div class="nav-footer"><a class="side-item" href="/hub.html"><svg class="ic" aria-hidden="true"><use href="#i-dashboard"/></svg><span>Pilih aplikasi</span></a><button type="button" class="side-item" id="logoutBtn"><svg class="ic" aria-hidden="true"><use href="#i-logout"/></svg><span>Keluar</span></button></div>
+    </nav>
+    <div class="nav-backdrop" id="navBackdrop" hidden></div>
+
+    <main class="main-content" id="hubMain">
+      <header class="hub-toolbar"><button class="nav-toggle" type="button" id="navToggle" aria-label="Buka navigasi" aria-controls="hubSidebar" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button><span class="hub-current" id="hubCurrent">Dashboard</span>
       <div class="app-actions">
         <div class="notif-wrap">
           <div class="bell-btn" id="notifBellBtn" title="Notifikasi"><svg class="ic"><use href="#i-bell"/></svg><span class="notif-badge" id="notifBadge" style="display:none">0</span></div>
@@ -559,6 +590,7 @@
         </div>
       </div>
 
+      </header>
       <!-- ================= DASHBOARD ================= -->
       <div id="page-dashboard" class="page">
         <div class="dash-hero mob-only">
@@ -666,7 +698,7 @@
       <!-- ================= IZIN / CUTI ================= -->
       <div id="page-ijincuti" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Izin / Cuti</h2><div class="page-sub" id="leaveSubtitle"></div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Izin / Cuti</h2><div class="page-sub" id="leaveSubtitle"></div></div></div>
           <div class="page-head-actions"><button class="btn small" type="button" id="leaveAddBtn"><svg class="ic"><use href="#i-plus"/></svg>Tambah Izin / Cuti</button></div>
         </div>
         <div class="m-filter mob-only" id="leaveMobileFilter">
@@ -880,12 +912,12 @@
       <!-- ================= KASBON ================= -->
       <!-- ================= KEUANGAN ================= -->
       <div id="page-bisnis" class="page" style="display:none">
-        <div class="page-head"><div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Dashboard Bisnis</h2><div class="page-sub">Kinerja usaha dan posisi keuangan</div></div></div></div>
+        <div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Laporan Bisnis</h2><div class="page-sub">Kinerja usaha dan posisi keuangan</div></div></div></div>
         <div id="businessBody"><div class="empty">Memuat…</div></div>
       </div>
       <div id="page-keuangan" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Keuangan</h2><div class="page-sub" id="keuSubtitle">Kas, pemasukan, pengeluaran, dan laporan</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Keuangan</h2><div class="page-sub" id="keuSubtitle">Kas, pemasukan, pengeluaran, dan laporan</div></div></div>
           <div class="page-head-actions"><button class="btn secondary" type="button" data-keu-add="transfer">Transfer</button><button class="btn" type="button" data-keu-add="masuk"><svg class="ic"><use href="#i-plus"/></svg>Catat</button></div>
         </div>
         <div class="seg" id="keuTabs">
@@ -899,15 +931,15 @@
 
       <div id="page-penjualan" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Rekap Penjualan</h2><div class="page-sub">Diambil otomatis dari aplikasi kasir, ditambah pembayaran invoice</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Penjualan &amp; Kasir</h2><div class="page-sub">Diambil otomatis dari aplikasi kasir, ditambah pembayaran invoice</div></div></div>
           <div class="page-head-actions"><button class="btn secondary" type="button" data-pj-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button><button class="btn secondary" type="button" data-pj-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button></div>
         </div>
-        <div id="pjBody"><div class="empty">Memuat…</div></div>
+        <div class="card nav-module-links" data-pos-open-group><button type="button" class="btn secondary" data-pos-open="kasir" hidden>Buka Kasir</button><button type="button" class="btn secondary" data-pos-open="produk" hidden>Produk &amp; harga</button><button type="button" class="btn secondary" data-pos-open="promo" hidden>Promo</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur &amp; waste</button></div><div id="pjBody"><div class="empty">Memuat…</div></div>
       </div>
 
       <div id="page-invoice" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Invoice</h2><div class="page-sub">Pre-order & pesanan korporat/acara · pembayaran otomatis masuk Keuangan</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Pesanan &amp; Invoice</h2><div class="page-sub">Pre-order & pesanan korporat/acara · pembayaran otomatis masuk Keuangan</div></div></div>
           <div class="page-head-actions"><button class="btn" type="button" data-inv-act="baru"><svg class="ic"><use href="#i-plus"/></svg>Buat invoice</button></div>
         </div>
         <div class="seg" id="invTabs">
@@ -915,12 +947,12 @@
           <div class="tab" data-invtab="pelanggan">Pelanggan</div>
           <div class="tab" data-invtab="profil">Kop Invoice</div>
         </div>
-        <div id="invBody"><div class="empty">Memuat…</div></div>
+        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="pesanan" hidden>Pesanan POS</button><button type="button" class="btn secondary" data-pos-open="wa" hidden>Pesanan WhatsApp</button></div><div id="invBody"><div class="empty">Memuat…</div></div>
       </div>
 
       <div id="page-hpp" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">HPP / Resep</h2><div class="page-sub">Bahan baku, resep, dan kalkulasi harga pokok produksi</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">HPP &amp; Resep</h2><div class="page-sub">Bahan baku, resep, dan kalkulasi harga pokok produksi</div></div></div>
           <div class="page-head-actions"><button class="btn secondary" type="button" data-hpp-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button><button class="btn secondary" type="button" data-hpp-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button></div>
         </div>
         <div class="seg" id="hppTabs">
@@ -932,7 +964,7 @@
 
       <div id="page-kasbon" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Kasbon</h2><div class="page-sub" id="kasbonSubtitle"></div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Kasbon</h2><div class="page-sub" id="kasbonSubtitle"></div></div></div>
           <div class="page-head-actions">
             <input type="month" id="kasbonExportBulan" style="width:170px" class="desk-only" title="Bulan laporan untuk Export" />
             <button class="btn secondary desk-only" id="exportKasbonBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>Export</button>
@@ -955,7 +987,7 @@
       <!-- ================= JADWAL KERJA ================= -->
       <div id="page-jadwal" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Jadwal Kerja</h2><div class="page-sub" id="jadwalSubtitle">Download template, isi jadwal di Excel (kode shift, X, dan warna sel), lalu upload dan bagikan</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Jadwal Kerja</h2><div class="page-sub" id="jadwalSubtitle">Download template, isi jadwal di Excel (kode shift, X, dan warna sel), lalu upload dan bagikan</div></div></div>
           <div class="page-head-actions">
             <input type="month" id="jadwalBulan" style="width:170px" title="Bulan jadwal" />
             <select id="jadwalJabatan" style="width:170px" title="Jabatan"><option value="">Semua jabatan</option></select>
@@ -984,7 +1016,7 @@
       <!-- ================= PENGATURAN ================= -->
       <div id="page-setting" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><button class="back-btn" type="button" data-goto="lainnya"><svg class="ic"><use href="#i-chev-left"/></svg></button><div><h2 class="page-title">Pengaturan</h2><div class="page-sub desk-only">Lokasi, akun, dan backup data</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Pengaturan</h2><div class="page-sub desk-only">Lokasi, akun, dan backup data</div></div></div>
           <div class="page-head-actions desk-only">
             <span id="saveMsg" style="font-size:13px;color:var(--green)"></span>
             <button class="btn" id="saveCfgBtn">Simpan Pengaturan</button>
@@ -1023,22 +1055,6 @@
         </div>
       </div>
 
-      <!-- ================= LAINNYA (HP) ================= -->
-      <div id="page-lainnya" class="page" style="display:none">
-        <div class="page-head"><div><h2 class="page-title">Lainnya</h2></div></div>
-        <div class="lainnya-hero"><div class="avatar">AD</div><div><div class="strong">Admin</div><div style="font-size:12px;color:#e5d3e1">Erly's Cake &amp; Bakery</div></div></div>
-        <div class="lainnya-item" data-goto="bisnis"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span>Dashboard Bisnis<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-pos-open="kasir" hidden><span class="ic-box"><svg class="ic"><use href="#i-wallet"/></svg></span>POS / Kasir<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="keuangan"><span class="ic-box"><svg class="ic"><use href="#i-wallet"/></svg></span>Keuangan<span class="badge pending" id="lainnyaKeuBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="penjualan"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span>Rekap Penjualan<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="invoice"><span class="ic-box"><svg class="ic"><use href="#i-invoice"/></svg></span>Invoice & Pelanggan<span class="badge pending" id="lainnyaInvBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="hpp"><span class="ic-box"><svg class="ic"><use href="#i-hpp"/></svg></span>HPP / Resep<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="ijincuti"><span class="ic-box"><svg class="ic"><use href="#i-calendar"/></svg></span>Izin / Cuti<span class="badge pending" id="lainnyaLeaveBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="kasbon"><span class="ic-box"><svg class="ic"><use href="#i-cash"/></svg></span>Kasbon<span class="badge pending" id="lainnyaKasbonBadge" style="display:none"></span><svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="jadwal"><span class="ic-box"><svg class="ic"><use href="#i-calendar"/></svg></span>Jadwal Kerja<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <div class="lainnya-item" data-goto="setting"><span class="ic-box"><svg class="ic"><use href="#i-sliders"/></svg></span>Pengaturan<svg class="ic chev"><use href="#i-chev-right"/></svg></div>
-        <button class="btn secondary" type="button" id="logoutBtnM" style="width:100%;color:var(--red)"><svg class="ic"><use href="#i-logout"/></svg>Keluar</button>
-      </div>
     </main>
   </div>
 </div>
@@ -1334,8 +1350,8 @@ document.getElementById('pwInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') document.getElementById('loginBtn').click();
 });
 
-document.getElementById('logoutBtnM').addEventListener('click', () => document.getElementById('logoutBtn').click());
 function keluarAdmin() {
+  if(navMobile.matches) setNav(false);
   if (token) fetch('/api/logout', { method: 'POST', headers: authHeaders() }).catch(() => {});
   localStorage.removeItem('absensi_admin_token');
   token = '';
@@ -1652,12 +1668,47 @@ document.getElementById('jadwalShareConfirm').addEventListener('click', async ()
   alert('Jadwal dibagikan ke ' + data.dibagikan + ' karyawan.');
 });
 
-// ---- Navigasi sidebar / bottom nav ----
-const PAGES = ['dashboard','bisnis','keuangan','penjualan','invoice','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting','lainnya'];
+// ---- Navigasi sidebar responsif ----
+const navShell=document.querySelector('.app-shell'), navSidebar=document.getElementById('hubSidebar'), navMain=document.getElementById('hubMain'), navToggle=document.getElementById('navToggle'), navClose=document.getElementById('navClose'), navBackdrop=document.getElementById('navBackdrop'), navMobile=window.matchMedia('(max-width: 860px)');
+let navDesktopOpen=true,navOpen=false;
+try{navDesktopOpen=localStorage.getItem('erlys_hub_nav_open')!=='0'}catch(e){}
+function setNav(open,restoreFocus=false){
+  navOpen=Boolean(open);
+  navShell.classList.toggle('nav-closed',!navOpen);
+  navSidebar.inert=!navOpen;
+  navBackdrop.hidden=!(navMobile.matches&&navOpen);
+  navMain.inert=navMobile.matches&&navOpen;
+  document.body.classList.toggle('nav-drawer-open',navMobile.matches&&navOpen);
+  navToggle.setAttribute('aria-expanded',String(navOpen));
+  navToggle.setAttribute('aria-label',navOpen?'Tutup navigasi':'Buka navigasi');
+  if(!navMobile.matches){navDesktopOpen=navOpen;try{localStorage.setItem('erlys_hub_nav_open',navOpen?'1':'0')}catch(e){}}
+  if(navOpen&&navMobile.matches)navClose.focus();
+  else if(restoreFocus)navToggle.focus();
+}
+navToggle.addEventListener('click',()=>setNav(!navOpen,navOpen));
+navClose.addEventListener('click',()=>setNav(false,true));
+navBackdrop.addEventListener('click',()=>setNav(false,true));
+navMobile.addEventListener('change',()=>setNav(navMobile.matches?false:navDesktopOpen));
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&navOpen&&navMobile.matches){e.preventDefault();setNav(false,true);}
+  if(e.key==='Tab'&&navOpen&&navMobile.matches){
+    const controls=[...navSidebar.querySelectorAll('button,a')].filter(el=>!el.hidden&&el.getClientRects().length);
+    const first=controls[0],last=controls[controls.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+    if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+  }
+});
+setNav(navMobile.matches?false:navDesktopOpen);
+const PAGES = ['dashboard','bisnis','keuangan','penjualan','invoice','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting'];
 function goPage(page) {
-  document.querySelectorAll('.side-item[data-page]').forEach((t) => t.classList.toggle('active', t.dataset.page === page));
-  // Halaman yang di HP ada di menu Lainnya: tandai juga item Lainnya di bottom nav.
-  if (['bisnis', 'keuangan', 'penjualan', 'invoice', 'hpp', 'ijincuti', 'kasbon', 'jadwal', 'setting'].includes(page)) document.querySelector('.side-item[data-page="lainnya"]').classList.add('active');
+  if (!PAGES.includes(page)) return;
+  document.querySelectorAll('.side-item[data-page]').forEach(t => {
+    const active=t.dataset.page===page;
+    t.classList.toggle('active',active);
+    if(active){t.setAttribute('aria-current','page');document.getElementById('hubCurrent').textContent=t.querySelector('span').textContent;}
+    else t.removeAttribute('aria-current');
+  });
+  if(navMobile.matches) setNav(false, true);
   PAGES.forEach((name) => { document.getElementById('page-' + name).style.display = (name === page) ? 'block' : 'none'; });
   document.body.classList.toggle('on-dashboard', page === 'dashboard');
   window.scrollTo(0, 0);
@@ -2462,8 +2513,6 @@ function renderPendingBadges() {
   const set = (id, n, text) => { const el = document.getElementById(id); if (!el) return; el.textContent = text || n; el.style.display = n > 0 ? 'inline-flex' : 'none'; };
   set('sideBadgeLeave', pendingCounts.leave);
   set('sideBadgeKasbon', pendingCounts.kasbon);
-  set('lainnyaLeaveBadge', pendingCounts.leave, pendingCounts.leave + ' menunggu');
-  set('lainnyaKasbonBadge', pendingCounts.kasbon, pendingCounts.kasbon + ' menunggu');
   document.getElementById('leaveSubtitle').textContent = `${pendingCounts.leave} pengajuan menunggu persetujuan`;
 }
 
@@ -3513,7 +3562,6 @@ async function loadKeuangan() {
 function keuBadge() {
   const n = KEU.data ? KEU.data.perluDicatat.kasbon.length + KEU.data.perluDicatat.gaji.length : 0;
   const b = document.getElementById('sideBadgeKeu'); if (b) b.textContent = n ? String(n) : '';
-  const m = document.getElementById('lainnyaKeuBadge'); if (m) { m.textContent = n ? n + ' perlu dicatat' : ''; m.style.display = n ? '' : 'none'; }
 }
 
 function keuTxRow(t) {
@@ -4103,7 +4151,6 @@ async function loadInvoice() {
 function invBadgeSet() {
   const n = INV.data ? INV.data.invoice.filter((i) => i.telat).length : 0;
   const b = document.getElementById('sideBadgeInv'); if (b) b.textContent = n ? String(n) : '';
-  const m = document.getElementById('lainnyaInvBadge'); if (m) { m.textContent = n ? n + ' lewat jatuh tempo' : ''; m.style.display = n ? '' : 'none'; }
 }
 
 const INV_VIEW = {};
