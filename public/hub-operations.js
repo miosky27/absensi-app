@@ -1,10 +1,10 @@
 // One embedded operational workspace, with the admin shell and navigation kept intact.
 const HUB_POS_ROUTES=Object.freeze({
- 'operasi:production':'produksi',dapur:'produksi','operasi:inventory':'persediaan',stok:'persediaan',retur:'persediaan',
+ 'operasi:production':'produksi',dapur:'produksi','operasi:inventory':'persediaan','operasi:raw':'persediaan','operasi:finished':'persediaan',stok:'persediaan',retur:'persediaan',
  'operasi:distribution':'distribusi',operasi:'distribusi',kasir:'penjualan',produk:'penjualan',promo:'penjualan',laporan:'penjualan',
  pesanan:'invoice',wa:'invoice',setelan:'setting'
 });
-const HUB_POS_DEFAULT={produksi:'operasi:production',persediaan:'operasi:inventory',distribusi:'operasi:distribution'};
+const HUB_POS_DEFAULT={produksi:'operasi:production',persediaan:'operasi:raw',distribusi:'operasi:distribution'};
 let hubPosPage='dashboard',hubPosRoute='',hubPosReady=false;
 const hubPosFrame=document.getElementById('hubPosFrame'),hubPosWorkspace=document.getElementById('hubPosWorkspace'),hubPosLoading=document.getElementById('hubPosLoading');
 function setNativeVisibility(page,embedded){

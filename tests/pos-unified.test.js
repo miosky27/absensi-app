@@ -142,6 +142,22 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal(planned.plans[0].target,20);assert.equal(planned.plans[0].actual,11);assert.equal(planned.minimum['KB:'+flour.id],250);assert.equal(planned.raw['KB:'+flour.id],188);
  assert.equal((await op('count-test','raw-count',{kitchen:'KB',materialId:flour.id,qty:200,note:'fixture count'},hub)).status,200);
  assert.equal((await op('count-test2','finished-count',{kitchen:'KB',productId:sku,qty:3,note:'fixture count'},hub)).status,200);
+ const adjust={outlet,productId:sku,qty:8,expected:5,note:'Stok fisik uji'};
+ assert.equal((await op('outlet-count-deny','outlet-count',adjust,cashier)).status,403);
+ assert.equal((await op('outlet-count-note','outlet-count',{...adjust,note:'   '},hub)).status,400);
+ assert.equal((await op('outlet-count-neg','outlet-count',{...adjust,qty:-1},hub)).status,400);
+ assert.equal((await op('outlet-count-fraction','outlet-count',{...adjust,qty:1.5},hub)).status,400);
+ assert.equal((await op('outlet-count-stale','outlet-count',{...adjust,expected:99},hub)).status,409);
+ assert.equal((await op('outlet-count-01','outlet-count',adjust,hub)).status,200);
+ assert.equal((await op('outlet-count-01','outlet-count',adjust,hub)).body.replayed,true);
+ const corrected=(await call('GET',operation,undefined,hub)).body;
+ assert.equal(corrected.outletStock[outlet+':'+sku],8);
+ const audit=corrected.events.find(e=>e.action==='outlet-count');assert.equal(audit.previous,5);assert.equal(audit.delta,3);assert.equal(audit.note,adjust.note);
+ assert.equal((await op('outlet-count-02','outlet-count',{...adjust,qty:0,expected:8},hub)).status,200);
+ assert.equal((await call('GET',operation,undefined,hub)).body.outletStock[outlet+':'+sku],0);
+ assert.equal((await op('outlet-count-03','outlet-count',{...adjust,qty:5,expected:0},hub)).status,200);
+ assert.equal((await op('raw-count-stale','raw-count',{kitchen:'KB',materialId:flour.id,qty:0,expected:188,note:'stale'},hub)).status,409);
+
  // PO production consumes the recipe but is reserved to the order, not retail stock.
  const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],pays:[],cust:{name:'Pelanggan Uji'},pick:{d:'2026-12-21',t:'11:00'}};
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-01',ops:[{col:'orders',id:order.id,data:order}]},cashier)).status,200);

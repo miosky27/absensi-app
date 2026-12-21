@@ -11,6 +11,8 @@ test('Operational navigation stays in the Hub shell and has no external redirect
  assert.match(pos,/Belum ada produk siap jual/);
  assert.match(pos,/sc==='production'\?\['plan','produce','produce-order'\]/);
  assert.match(pos,/sc==='distribution'\?\['dispatch'\]/);
+ assert.match(pos,/sc==='raw'\?\['raw-in','raw-waste','minimum','raw-count'\]/);
+ assert.match(pos,/sc==='finished'\?\['finished-waste','finished-count'\]/);
  assert.match(pos,/sc==='inventory'\?\['raw-in','raw-waste','finished-waste','minimum','raw-count','finished-count'\]/);
 });
 test('One workspace routes all module buttons, ignores forged messages, restores native panels',()=>{
@@ -20,12 +22,12 @@ test('One workspace routes all module buttons, ignores forged messages, restores
  vm.runInContext(read('public/hub-operations.js'),ctx);
  ctx.goPage=p=>vm.runInContext('hubPosPageChanged('+JSON.stringify(p)+')',ctx);
  const click=route=>handlers.click({target:{closest:s=>s==='[data-pos-open]'?{dataset:{posOpen:route}}:null}});
- ctx.goPage('persediaan');assert.match(element('hubPosFrame').src,/view=operasi&scope=inventory/);
+ ctx.goPage('persediaan');assert.match(element('hubPosFrame').src,/view=operasi&scope=raw/);
  handlers.message({origin:'https://bad.invalid',source:frameWindow,data:{type:'erlys-hub:ready'}});assert.equal(post.length,0);
  handlers.message({origin:'https://example.invalid',source:{},data:{type:'erlys-hub:ready'}});assert.equal(post.length,0);
- handlers.message({origin:'https://example.invalid',source:frameWindow,data:{type:'erlys-hub:ready'}});assert.equal(post.at(-1)[0].scope,'inventory');
+ handlers.message({origin:'https://example.invalid',source:frameWindow,data:{type:'erlys-hub:ready'}});assert.equal(post.at(-1)[0].scope,'raw');
  const src=element('hubPosFrame').src;
- for(const route of ['stok','operasi:production','dapur','operasi:distribution','kasir','produk','promo','laporan','retur','pesanan','wa','setelan']){
+ for(const route of ['operasi:finished','stok','operasi:production','dapur','operasi:distribution','kasir','produk','promo','laporan','retur','pesanan','wa','setelan']){
    click(route);assert.equal(post.at(-1)[0].view,route.split(':')[0]);assert.equal(element('hubPosFrame').src,src);
  }
  click('produk');assert.equal(element('pjBody').hidden,true);
