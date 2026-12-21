@@ -124,3 +124,12 @@ tier hosting menghapus disk saat restart — kalau mau data permanen, pastikan p
 - Rencana produksi per dapur/hari, takaran aktual per bahan, minimum stok bahan,
   opname dengan alasan dan jejak selisih untuk Gudang/Owner. Uji semua operasi di
   database sementara, tidak pada transaksi nyata.
+
+### Navigasi operasional manajemen
+Manajemen menggunakan satu shell dan satu workspace POS tertanam (origin yang sama).
+Produksi (target dan pesanan dapur), persediaan (bahan, hasil jadi, stok outlet,
+waste, retur), distribusi (kirim/terima), penjualan (produk, promo, terminal, laporan),
+pesanan POS dan pengaturan POS tetap menggunakan API dan hak akses yang sudah ada.
+POS mandiri untuk petugas tidak berubah. Data barang dalam proses (WIP) dan
+kedaluwarsa per batch belum memiliki ledger terpisah; tidak ditampilkan sebagai
+angka persediaan fiktif.
