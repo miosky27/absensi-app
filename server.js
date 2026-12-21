@@ -36,6 +36,8 @@ const PORT = process.env.PORT || 3000;
 // ---------- Util: storage sederhana berbasis file JSON ----------
 if(process.env.HUB_STORAGE==='sqlite'&&process.env.POS_DATABASE_URL)throw Error('Jangan gabungkan SQLite dengan POS_DATABASE_URL; migrasi PostgreSQL terpisah diperlukan.');
 const {stagingCredentials}=require('./lib/login');
+const security=require('./lib/security');
+const delegates=require('./lib/delegates');
 const stagingLogin=stagingCredentials(DATA_DIR,process.env);
 const cutoverRoot=process.env.HUB_EXPECT_DISK_ROOT;
 let cutoverReport=null;
@@ -91,9 +93,31 @@ ensureFile(CONFIG_FILE, {
 function writeMany(entries){if(hubStorage)return hubStorage.writeMany(entries);for(const [file,value] of entries)writeJSON(file,value)}
 if(stagingLogin){
   const cfg=readJSON(CONFIG_FILE);
-  if(cfg.adminEmail!==stagingLogin.adminEmail||cfg.adminPassword!==stagingLogin.adminPassword){
+  if(cfg.adminEmail!==stagingLogin.adminEmail||!(cfg.adminPassword===stagingLogin.adminPassword||security.verifyPassword(cfg,stagingLogin.adminPassword))){
     writeMany([[CONFIG_FILE,{...cfg,...stagingLogin}],[SESSIONS_FILE,[]]]);
   }
+}
+// Convert the active credential only; archived JSON and old backups remain private and untouched.
+{
+ const cfg=readJSON(CONFIG_FILE);
+ if(cfg.adminPassword){security.setPassword(cfg,cfg.adminPassword);writeJSON(CONFIG_FILE,cfg);}
+ if(!cfg.adminPasswordHash||!cfg.adminPasswordSalt)throw Error('Admin credential missing');
+}
+const AUDIT_FILE=path.join(DATA_DIR,'audit.json');
+const TARGETS_FILE=path.join(DATA_DIR,'business-targets.json');
+const DELEGATES_FILE=path.join(DATA_DIR,'management.json');
+ensureFile(AUDIT_FILE,[]);ensureFile(TARGETS_FILE,{});ensureFile(DELEGATES_FILE,{users:[],sessions:[]});
+const loginAllowed=security.limiter();
+const mfaPending=new Map();
+function authAdminPassword(pw,otp){
+ const cfg=readJSON(CONFIG_FILE);
+ if(!security.verifyPassword(cfg,pw))return false;
+ if(!security.consumeMfa(cfg,otp))return false;
+ if(cfg.adminMfaSecret)writeJSON(CONFIG_FILE,cfg);
+ return true;
+}
+function auditEvent(actor,module,method,status){
+ try{const entries=readJSON(AUDIT_FILE);entries.push({id:crypto.randomUUID(),at:new Date().toISOString(),actor:String(actor).slice(0,80),module:String(module).slice(0,64),method,status});writeJSON(AUDIT_FILE,entries.slice(-10000));}catch(e){console.error('Audit write failed');}
 }
 if(cutoverRoot&&hubStorage){
   const counts=require('./lib/cutover').counts(name=>readJSON(path.join(DATA_DIR,name)));
@@ -1013,7 +1037,9 @@ const embeddedPos = POS_ENABLED ? require('./pos/server')({
   ycSecret:process.env.POS_YCLOUD_WEBHOOK_SECRET,
   getHubHpp:()=>readJSON(HPP_FILE),
   getHubPeople:()=>{const c=migrateConfig(readJSON(CONFIG_FILE));return {locations:c.locations.map(l=>({name:l.name})),employees:c.employees.map(e=>({name:e.name,phone:e.phone,email:e.email||'',position:e.position,location:e.lokasiKerja,status:e.status||'aktif'}))}},
-  getHubAdminCredential:()=>{const c=readJSON(CONFIG_FILE);return {email:c.adminEmail,password:c.adminPassword}},
+  getHubAdminCredential:()=>{const c=readJSON(CONFIG_FILE);return {email:c.adminEmail,revision:c.adminPasswordHash+':'+(c.adminAuthRevision||'')}},
+  verifyHubAdmin:(pw,otp)=>authAdminPassword(pw,otp),
+  auditEvent,
   getHubRecipes:()=>{
     const data=readJSON(HPP_FILE);
     return data.produk.map(p=>({id:p.id,name:p.nama,active:p.aktif!==false,
@@ -1051,7 +1077,7 @@ async function ambilKasir(from, to, segar) {
 // Kunci laporan: diturunkan dari password admin, supaya tidak perlu disimpan
 // terpisah. Otomatis berubah kalau password admin diganti.
 function reportKey(config) {
-  return crypto.createHash('sha256').update(config.adminPassword + ':report-key').digest('hex').slice(0, 24);
+  return config.adminReportKey;
 }
 
 // Buat notifikasi baru untuk karyawan (dipakai saat admin approve/reject cuti & kasbon).
@@ -1238,6 +1264,10 @@ const server = http.createServer(async (req, res) => {
       return await embeddedPos.route(req,res);
     }
     const config = migrateConfig(readJSON(CONFIG_FILE));
+    if(pathName.startsWith('/api/')&&req.method!=='GET'&&req.method!=='OPTIONS'&&checkAdmin(req,config)){
+      const module=pathName.split('/')[2];res.once('finish',()=>auditEvent('Admin',module,req.method,res.statusCode));
+    }
+
 
     // CORS (untuk kemudahan jika frontend dipisah)
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -1272,6 +1302,44 @@ const server = http.createServer(async (req, res) => {
       }
       return sendJSON(res,405,{error:'Method not allowed'});
     }
+    // Delegated management accounts are intentionally read-only, separate from the owner/POS bridge.
+    if(pathName==='/api/security/delegates'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      const d=readJSON(DELEGATES_FILE);
+      if(req.method==='GET')return sendJSON(res,200,{users:d.users.map(delegates.publicUser),roles:delegates.ROLES});
+      if(req.method!=='POST')return sendJSON(res,405,{error:'Method not allowed'});
+      if(!loginAllowed('delegate:'+req.socket.remoteAddress))return sendJSON(res,429,{error:'Coba lagi satu menit.'});
+      const b=JSON.parse((await readBody(req,8192)).toString('utf8')||'{}');
+      if(!authAdminPassword(b.ownerPassword,b.otp))return sendJSON(res,403,{error:'Password atau kode owner salah'});
+      try{delegates.configure(d,b,config.adminEmail);writeJSON(DELEGATES_FILE,d);return sendJSON(res,200,{ok:true});}
+      catch(e){return sendJSON(res,400,{error:e.message});}
+    }
+    if(pathName.startsWith('/api/management/')){
+      const d=readJSON(DELEGATES_FILE),u=delegates.session(d,bearerToken(req));
+      if(!u)return sendJSON(res,401,{error:'Sesi berakhir'});
+      if(pathName==='/api/management/logout'&&req.method==='POST'){d.sessions=d.sessions.filter(x=>x.hash!==security.digest(bearerToken(req)));writeJSON(DELEGATES_FILE,d);return sendJSON(res,200,{ok:true});}
+      if(pathName!=='/api/management/summary'||req.method!=='GET')return sendJSON(res,405,{error:'Akun hanya dapat membaca ringkasan'});
+      const today=dateKeyJakarta(new Date().toISOString()),from=today.slice(0,7)+'-01';
+      let summary;
+      if(u.role==='Keuangan'){
+        const k=readJSON(KEUANGAN_FILE),f=keu.laporan(k,from,today),open=readJSON(INVOICE_FILE).invoice.map(x=>invoice.ringkas(x,k,today)).filter(x=>!x.batal&&x.sisa>0);
+        summary=[['Pendapatan tercatat',f.totalPendapatan,'Rp'],['Beban tercatat',f.totalBeban,'Rp'],['Selisih pembukuan',f.labaBersih,'Rp'],['Saldo akun',k.akun.reduce((n,a)=>n+keu.saldoAkun(k,a.id),0),'Rp'],['Piutang terbuka',open.reduce((n,x)=>n+x.sisa,0),'Rp']];
+      }else if(u.role==='SDM'){
+        const employees=config.employees.filter(e=>e.status!=='nonaktif'),attendance=readJSON(RECORDS_FILE).filter(r=>[r.serverTime,r.timestamp,r.time].some(v=>v&&!isNaN(Date.parse(v))&&dateKeyJakarta(v)===today));
+        summary=[['Karyawan aktif',employees.length,''],['Catatan absensi hari ini',attendance.length,''],['Pengajuan izin menunggu',readJSON(LEAVES_FILE).filter(x=>x.status==='pending'||x.status==='menunggu').length,''],['Pengajuan kasbon menunggu',readJSON(KASBON_FILE).filter(x=>x.status==='pending'||x.status==='menunggu').length,'']];
+      }else{
+        const r=embeddedPos?await embeddedPos.businessReport(from,today):null;
+        summary=r?[['Struk retail',r.receipts,''],['Penjualan retail',r.sales,'Rp'],['Pembayaran PO',r.poCash,'Rp'],['Waste (nilai HPP)',r.wasteCost,'Rp'],['Produk aktif',r.productCount,'']]:[];
+      }
+      return sendJSON(res,200,{user:delegates.publicUser(u),from,to:today,summary});
+    }
+
+    if(pathName==='/api/business/target'&&req.method==='POST'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      const b=JSON.parse((await readBody(req,8192)).toString('utf8')||'{}');
+      if(!keu.isDate(b.from)||!keu.isDate(b.to)||isNaN(Date.parse(b.from))||isNaN(Date.parse(b.to))||b.from>b.to||!Number.isSafeInteger(b.amount)||b.amount<0||b.amount>1e12)return sendJSON(res,400,{error:'Target atau periode tidak valid'});
+      const data=readJSON(TARGETS_FILE);data[b.from+'|'+b.to]=b.amount;writeJSON(TARGETS_FILE,data);return sendJSON(res,200,{ok:true});
+    }
     // Business snapshot: existing financial books and payment flows, never sum POS twice.
     if(pathName==='/api/business'&&req.method==='GET'){
       if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
@@ -1280,9 +1348,14 @@ const server = http.createServer(async (req, res) => {
       const k=readJSON(KEUANGAN_FILE),inv=readJSON(INVOICE_FILE),h=readJSON(HPP_FILE),f=keu.laporan(k,from,to);
       const open=inv.invoice.map(x=>invoice.ringkas(x,k,today)).filter(x=>!x.batal&&x.sisa>0);
       const accounts=k.akun.map(a=>({nama:a.nama,saldo:keu.saldoAkun(k,a.id)}));
+      const pending=keu.itemPerluDicatat(k,readJSON(KASBON_FILE),readJSON(PAYROLL_LOCKS_FILE));
+      const unpaidPayroll=pending.gaji.filter(g=>g.to>=from&&g.to<=to);
+      const labor=f.beban.filter(b=>b.kategori==='Gaji').reduce((n,b)=>n+b.total,0);
+      const dataQuality={bookStart:k.mulai||null,zeroExpenses:f.totalPendapatan>0&&f.totalBeban===0,negativeAccounts:accounts.filter(a=>a.saldo<0).length,unpostedPayroll:unpaidPayroll.length,unpostedPayrollAmount:unpaidPayroll.reduce((n,g)=>n+g.beban,0),unpostedKasbon:pending.kasbon.filter(g=>g.tanggal>=from&&g.tanggal<=to).length};
+
       let pos=null,posError=null,reconciliation=null;
       if(embeddedPos){try{pos=await embeddedPos.businessReport(from,to);const rr=penjualan.rekap(await embeddedPos.salesReport(from,to),k);reconciliation={unposted:rr.perHari.filter(x=>x.catat==='belum').length,conflicts:rr.perHari.filter(x=>x.catat==='selisih').length,posted:rr.perHari.filter(x=>x.catat==='sudah').length}}catch(e){posError=e.message}}
-      return sendJSON(res,200,{from,to,finance:{income:f.totalPendapatan,expense:f.totalBeban,result:f.labaBersih,cashIn:f.kasMasuk,cashOut:f.kasKeluar,accounts,balance:accounts.reduce((s,a)=>s+a.saldo,0)},receivables:{count:open.length,total:open.reduce((s,x)=>s+x.sisa,0),late:open.filter(x=>x.telat).reduce((s,x)=>s+x.sisa,0)},reconciliation,storage:hubStorage?'sqlite':'json',recipeCount:h.produk.filter(p=>p.aktif!==false).length,pos,posError,posEnabled:!!embeddedPos});
+      return sendJSON(res,200,{from,to,target:readJSON(TARGETS_FILE)[from+'|'+to]??null,finance:{income:f.totalPendapatan,expense:f.totalBeban,result:f.labaBersih,labor,expenseCategories:f.beban,cashIn:f.kasMasuk,cashOut:f.kasKeluar,accounts,balance:accounts.reduce((s,a)=>s+a.saldo,0)},receivables:{count:open.length,total:open.reduce((s,x)=>s+x.sisa,0),late:open.filter(x=>x.telat).reduce((s,x)=>s+x.sisa,0)},reconciliation,dataQuality,storage:hubStorage?'sqlite':'json',recipeCount:h.produk.filter(p=>p.aktif!==false).length,pos,posError,posEnabled:!!embeddedPos});
     }
 
     // ---- Public config (tanpa password admin, tanpa daftar nomor) ----
@@ -1468,11 +1541,13 @@ const server = http.createServer(async (req, res) => {
     if (pathName === '/api/login' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       const emailOk = String(body.email || '').trim().toLowerCase() === String(config.adminEmail || '').trim().toLowerCase();
-      const passwordOk = body.password === config.adminPassword;
-      if (emailOk && passwordOk) {
+      if(!loginAllowed('login:'+req.socket.remoteAddress))return sendJSON(res,429,{error:'Terlalu banyak percobaan. Coba lagi satu menit.'});
+      if (emailOk && authAdminPassword(body.password,body.otp)) {
+        auditEvent('Admin','login','POST',200);
         return sendJSON(res, 200, { token: createAdminSession() });
       }
-      return sendJSON(res, 401, { error: 'Email atau password salah' });
+      if(!emailOk){const d=readJSON(DELEGATES_FILE),login=delegates.signIn(d,body.email,body.password);if(login){writeJSON(DELEGATES_FILE,d);auditEvent(login.user.id,'management/login','POST',200);return sendJSON(res,200,{...login,delegate:true});}}
+      return sendJSON(res, 401, { error: 'Email, password, atau kode autentikasi salah' });
     }
 
     if (pathName === '/api/logout' && req.method === 'POST') {
@@ -1487,7 +1562,7 @@ const server = http.createServer(async (req, res) => {
       const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       const newPassword = String(body.newPassword || '');
       if (newPassword.length < 6) return sendJSON(res, 400, { error: 'Password owner minimal 6 karakter.' });
-      if (newPassword === config.adminPassword) return sendJSON(res, 400, { error: 'Password owner harus berbeda dari password admin.' });
+      if (security.verifyPassword(config,newPassword)) return sendJSON(res, 400, { error: 'Password owner harus berbeda dari password admin.' });
       const fresh = readJSON(CONFIG_FILE);
       if (fresh.ownerPasswordHash && !checkOwnerPassword(fresh, body.currentPassword)) {
         return sendJSON(res, 403, { error: 'Password owner lama salah.' });
@@ -2443,6 +2518,7 @@ function reasonLabelAbsen(reason) {
     // Backup seluruh data (semua file .json + foto absen + foto karyawan) dalam satu file .zip.
     if (pathName === '/api/backup' && req.method === 'GET') {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      auditEvent('Admin','backup','GET',200);
       // Daftar file saja; isi file dibaca satu per satu saat ditulis ke response (hemat memori).
       const entries = hubStorage?hubStorage.backup():[];
       for (const f of fs.readdirSync(DATA_DIR)) {
@@ -2466,27 +2542,58 @@ function reasonLabelAbsen(reason) {
       return;
     }
 
+    // TOTP is opt-in, requires current password and a verified first code.
+    if(pathName==='/api/security/mfa'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      if(req.method==='GET')return sendJSON(res,200,{enabled:!!config.adminMfaSecret});
+      if(req.method!=='POST')return sendJSON(res,405,{error:'Method not allowed'});
+      if(!loginAllowed('mfa:'+req.socket.remoteAddress))return sendJSON(res,429,{error:'Coba lagi satu menit.'});
+      const b=JSON.parse((await readBody(req,8192)).toString('utf8')||'{}');
+      const c=readJSON(CONFIG_FILE),session=hashToken(bearerToken(req));
+      if(!security.verifyPassword(c,b.password))return sendJSON(res,403,{error:'Password salah.'});
+      if(b.action==='start'&&!c.adminMfaSecret){
+        for(const [k,v] of mfaPending)if(v.until<Date.now())mfaPending.delete(k);
+        const secret=security.newMfa();mfaPending.set(session,{secret,until:Date.now()+600000});
+        return sendJSON(res,200,{secret,expiresIn:600});
+      }
+      if(b.action==='confirm'&&!c.adminMfaSecret){
+        const pending=mfaPending.get(session),step=pending&&pending.until>Date.now()?security.acceptTotp(pending.secret,b.otp):null;
+        if(step===null)return sendJSON(res,400,{error:'Kode tidak valid atau setup kedaluwarsa.'});
+        const codes=security.recoveryCodes();c.adminMfaSecret=pending.secret;c.adminMfaStep=step;c.adminMfaRecovery=codes.map(security.digest);
+        c.adminAuthRevision=crypto.randomUUID();writeJSON(CONFIG_FILE,c);mfaPending.delete(session);revokeOtherAdminSessions(bearerToken(req));
+        return sendJSON(res,200,{enabled:true,recoveryCodes:codes});
+      }
+      if(b.action==='disable'&&c.adminMfaSecret&&security.consumeMfa(c,b.otp)){
+        delete c.adminMfaSecret;delete c.adminMfaStep;delete c.adminMfaRecovery;c.adminAuthRevision=crypto.randomUUID();
+        writeJSON(CONFIG_FILE,c);revokeOtherAdminSessions(bearerToken(req));return sendJSON(res,200,{enabled:false});
+      }
+      return sendJSON(res,400,{error:'Aksi atau kode autentikasi tidak valid.'});
+    }
+    if(pathName==='/api/security/audit'&&req.method==='GET'){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      return sendJSON(res,200,{entries:readJSON(AUDIT_FILE).slice(-200).reverse()});
+    }
+
     if (pathName === '/api/config' && req.method === 'GET') {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
-      const { adminPassword, ownerPasswordHash, ownerPasswordSalt, ...safeConfig } = config;
-      return sendJSON(res, 200, { ...safeConfig, ownerPasswordSet: !!ownerPasswordHash });
+      return sendJSON(res, 200, { ...security.safeConfig(config), ownerPasswordSet: !!config.ownerPasswordHash, mfaEnabled:!!config.adminMfaSecret });
     }
 
     // Profil admin (email dan password). Perubahan wajib memakai password lama.
     if (pathName === '/api/admin/profil' && req.method === 'POST') {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
       const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
-      if (body.passwordLama !== config.adminPassword) return sendJSON(res, 403, { error: 'Password lama salah.' });
+      if (!security.verifyPassword(config,body.passwordLama)) return sendJSON(res, 403, { error: 'Password lama salah.' });
       const email = String(body.email || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJSON(res, 400, { error: 'Email tidak valid.' });
       const passwordBaru = String(body.passwordBaru || '');
       if (passwordBaru && passwordBaru.length < 6) return sendJSON(res, 400, { error: 'Password baru minimal 6 karakter.' });
       if (passwordBaru && passwordBaru !== String(body.konfirmasi || '')) return sendJSON(res, 400, { error: 'Konfirmasi password tidak sama.' });
       const fresh = migrateConfig(readJSON(CONFIG_FILE));
-      fresh.adminEmail = email;
-      if (passwordBaru) fresh.adminPassword = passwordBaru;
+      const emailChanged=fresh.adminEmail!==email;fresh.adminEmail = email;
+      if (passwordBaru) security.setPassword(fresh,passwordBaru);
       writeJSON(CONFIG_FILE, fresh);
-      if (passwordBaru) revokeOtherAdminSessions(bearerToken(req));
+      if (passwordBaru||emailChanged) revokeOtherAdminSessions(bearerToken(req));
       return sendJSON(res, 200, { ok: true, adminEmail: email, passwordDiganti: !!passwordBaru });
     }
 
@@ -2496,11 +2603,8 @@ function reasonLabelAbsen(reason) {
       // Password owner hanya bisa diubah lewat /api/owner-password (butuh password owner lama).
       delete body.ownerPasswordHash; delete body.ownerPasswordSalt; delete body.ownerPasswordSet;
       // Password admin hanya bisa diubah lewat /api/admin/profil (butuh password lama).
-      delete body.adminPassword;
-      const updated = { ...config, ...body };
-      // Jangan biarkan password/email kosong tak sengaja
-      if (!updated.adminPassword) updated.adminPassword = config.adminPassword;
-      if (!updated.adminEmail) updated.adminEmail = config.adminEmail;
+      const allowed=['locations','employees','workStartTime','reportEmail','uangMakanPerHari','uangTransportPerHari','jatahOffPerPeriode','pengaliPotonganOff','toleransiTerlambatMenit','maksTerlambatUntukKerajinan','photoRetentionDays'];
+      const updated = { ...config, ...Object.fromEntries(allowed.filter(k=>Object.hasOwn(body,k)).map(k=>[k,body[k]])) };
       writeJSON(CONFIG_FILE, updated);
       return sendJSON(res, 200, { ok: true });
     }

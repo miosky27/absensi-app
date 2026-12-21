@@ -105,3 +105,22 @@ tier hosting menghapus disk saat restart — kalau mau data permanen, pastikan p
   karyawan/absensi/invoice/keuangan/HPP, verifikasi login dan backup baru. Jangan hapus
   Kasirku lama atau JSON lama selama masa verifikasi. Setelah operasi berjalan, rollback
   membutuhkan ekspor state SQLite terbaru, bukan merujuk salinan JSON sebelum migrasi.
+
+### Peningkatan audit: navigasi, keamanan, operasional, laporan
+
+- Navigasi manajemen berkelompok, dengan drawer yang bisa ditutup di desktop dan mobile.
+- Password admin lama dimigrasikan ke hash scrypt di konfigurasi aktif tanpa mengganti password.
+  Backup/JSON lama mungkin masih menyimpan password lama: simpan privat, rotasi password
+  setelah verifikasi login dan buat backup baru. Jangan hapus backup pra-deploy.
+- MFA owner opsional: Pengaturan > Keamanan, masukkan password, daftarkan secret pada
+  authenticator, konfirmasi kode. Simpan delapan recovery code secara privat; masing-masing
+  hanya sekali pakai. Login langsung POS owner juga meminta OTP apabila MFA aktif.
+- Akun delegasi Keuangan, SDM dan Operasional memiliki ringkasan read-only terpisah, bukan
+  akses penuh owner. Audit mencatat metadata aksi owner/POS, maksimum 10.000 entri;
+  bukan log antitamper dan tidak memuat riwayat sebelum fitur aktif.
+- Target penjualan tersimpan untuk rentang tanggal yang tepat; nilai laba retail adalah
+  estimasi HPP sebelum diskon/pajak, bukan laba akuntansi final. Peringatan kualitas
+  pembukuan memerlukan tindak lanjut manusia dan rekonsiliasi.
+- Rencana produksi per dapur/hari, takaran aktual per bahan, minimum stok bahan,
+  opname dengan alasan dan jejak selisih untuk Gudang/Owner. Uji semua operasi di
+  database sementara, tidak pada transaksi nyata.
