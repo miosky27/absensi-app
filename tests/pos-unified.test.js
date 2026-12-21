@@ -104,7 +104,11 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  const cook=(await call('POST','/pos/api/login',{phone:'081200000012',password:'test-kitchen-password'})).body.token;
  assert.ok(cashier&&cook);
  assert.equal((await call('GET',people,undefined,cashier)).status,401);
- const customer=(await call('POST','/api/invoice/pelanggan',{nama:'Pelanggan Uji',telp:'081200000099',alamat:'Alamat uji',email:'private@example.invalid',catatan:'Catatan internal'},hub)).body.pelanggan;
+ const customer=(await call('POST','/api/customers',{nama:'Pelanggan Uji',telp:'081200000099',alamat:'Alamat uji',email:'private@example.invalid',catatan:'Catatan internal'},hub)).body.pelanggan;
+ assert.equal((await call('GET','/api/customers',undefined,cashier)).status,401);
+ assert.equal((await call('GET','/api/customers')).status,401);
+ assert.equal((await call('GET','/api/invoice',undefined,hub)).body.pelanggan[0].id,customer.id);
+ const list=(await call('GET','/api/customers',undefined,hub)).body;assert.equal(list.customers[0].customer.id,customer.id);assert.equal(list.customers[0].summary.points,0);
  const customerList=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body.customers;
  assert.deepEqual(customerList,[{id:customer.id,name:'Pelanggan Uji',tel:'081200000099',addr:'Alamat uji'}]);
  assert.equal((await call('GET','/pos/api/pull?since=0',undefined,cook)).body.customers,undefined);
@@ -220,6 +224,10 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.deepEqual(afterDeactivate.customers,[]);
  assert.deepEqual(afterDeactivate.changes.find(c=>c.col==='history'&&c.id===credit.id).data.cust,cust);
  assert.deepEqual(afterDeactivate.changes.find(c=>c.col==='orders'&&c.id===order.id).data.cust,cust);
+ const profile=(await call('GET','/api/customers/'+customer.id,undefined,hub)).body;
+ assert.equal(profile.customer.aktif,false);assert.equal(profile.history.length,3);
+ assert.equal(profile.summary.paid,5000);assert.equal(profile.summary.due,9000);assert.equal(profile.summary.points,0);
+
 
  const pay1={id:'c-pay-1',at:Date.now(),m:'cash',a:500};
  const paid={...credit,pays:[pay1]};
