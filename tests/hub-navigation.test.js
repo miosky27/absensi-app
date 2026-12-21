@@ -49,3 +49,10 @@ test('Master management is centralized under Persediaan, recipes link existing c
  assert.match(pos,/PR_RAW\.map\(r=>PR\[r\[0\]\]\)/);
  assert.match(pos,/d\.products\.filter\(p=>p\.kitchen===k/);
 });
+
+test('Laporan is report-only, with operational shortcuts moved out',()=>{
+ const html=read('public/admin.html'),business=read('public/business.js');
+ assert.doesNotMatch(business,/<h3 class="card-title">Modul operasional/);
+ assert.match(html.match(/<div id="page-setting"[\s\S]*$/)[0],/id="bizPeople"/);
+ assert.match(business,/Rekonsiliasi POS ke keuangan/);
+});
