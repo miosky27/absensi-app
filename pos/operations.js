@@ -12,7 +12,7 @@ const obj=()=>({raw:{},finished:{},shipments:[],events:[],orderProduced:{}});
 const key=(k,id)=>k+':'+id;
 const day=at=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
 function recipeAmounts(r,qty){const counts={};for(const l of r.resep)counts[l.bahanId]=rounded((counts[l.bahanId]||0)+Number(l.jumlah)*qty/Number(r.porsiHasil)/(1-Number(r.bufferPersen||0)/100));return counts;}
-const nonnegative=v=>{const n=Number(v);if(v===''||!Number.isFinite(n)||n<0||n>1e9)throw err('Jumlah tidak valid');return rounded(n)};
+const nonnegative=v=>{const n=Number(v);if(v===''||v==null||!Number.isFinite(n)||n<0||n>1e9)throw err('Jumlah tidak valid');return rounded(n)};
 function createOperations({store,options,serialize,recipeMaster}){
  const validKitchen=(me,k)=>{if(!KITCHENS.includes(k))throw err('Dapur tidak valid');if(me.role!=='Owner'&&(!['Produksi','Gudang'].includes(me.role)||me.kk!==k))throw err('Akses dapur ditolak',403)};
  const validOutlet=(me,o)=>{if(me.role!=='Owner'&&(!['SPV','Kasir','Gudang'].includes(me.role)||me.out!==o))throw err('Akses outlet ditolak',403)};
@@ -23,11 +23,13 @@ function createOperations({store,options,serialize,recipeMaster}){
   const shipments=state.shipments.filter(x=>owner||kitchens.includes(x.kitchen)||outlets(x.outlet));
   const materials=h.bahan.filter(x=>x.aktif!==false).map(x=>({id:x.id,name:x.nama,unit:x.satuan}));
   const products=(await store.list('products')).filter(p=>p.active!==false&&p.src!=='beli'&&p.src!=='titip').map(p=>({id:p.id,name:p.name,kitchen:p.k,po:!!p.po,recipeId:m.links.find(l=>l.productId===p.id)?.recipeId||null}));
+  const outletProducts=(await store.list('products')).filter(p=>p.active!==false&&!p.po).map(p=>({id:p.id,name:p.name}));
+  const outletStock=Object.fromEntries((await store.stockEntries()).filter(x=>owner||x.id.startsWith(me.out+':')&&me.out).map(x=>[x.id,Number(x.data.q)||0]));
   const orders=(await store.list('orders')).filter(o=>o.status==='open'&&kitchens.some(k=>o.kst?.[k])).map(o=>({id:o.id,code:o.code,items:(o.items||[]).reduce((a,i)=>{const p=products.find(x=>x.id===i.id&&kitchens.includes(x.kitchen));if(p&&p.recipeId){let x=a.find(x=>x.productId===p.id);if(!x){x={productId:p.id,name:p.name,kitchen:p.kitchen,qty:0,produced:state.orderProduced?.[o.id+':'+p.id]||0};a.push(x)}x.qty+=i.qty}return a},[])}));
   const today=day(Date.now()),plans=Object.values(state.plans||{}).filter(p=>p.date===today&&kitchens.includes(p.kitchen)).map(p=>({...p,actual:state.events.filter(e=>e.action==='produce'&&e.kitchen===p.kitchen&&e.productId===p.productId&&day(e.at)===today).reduce((n,e)=>n+e.qty,0)}));
   const minimum=Object.fromEntries(Object.entries(state.minimum||{}).filter(([k])=>kitchens.includes(k.split(':')[0])));
   const recipes=Object.fromEntries(products.filter(p=>kitchens.includes(p.kitchen)&&p.recipeId).flatMap(p=>{const r=h.produk.find(r=>r.id===p.recipeId&&r.aktif!==false);return r?[[p.id,recipeAmounts(r,1)]]:[]}));
-  return {kitchens,orders,plans,minimum,recipes,today,materials:kitchens.length?materials:[],products,raw:Object.fromEntries(Object.entries(state.raw).filter(([k])=>kitchens.includes(k.split(':')[0]))),finished:Object.fromEntries(Object.entries(state.finished).filter(([k])=>kitchens.includes(k.split(':')[0]))),outlets:(cfg.outlets||[]).filter(x=>owner||kitchens.length||outlets(x.id)).map(x=>({id:x.id,name:x.n})),shipments,events:state.events.filter(allowedEvent).slice(-80).reverse()};
+  return {kitchens,orders,plans,minimum,recipes,today,outletProducts:owner?outletProducts:[],outletStock:owner?outletStock:{},materials:kitchens.length?materials:[],products,raw:Object.fromEntries(Object.entries(state.raw).filter(([k])=>kitchens.includes(k.split(':')[0]))),finished:Object.fromEntries(Object.entries(state.finished).filter(([k])=>kitchens.includes(k.split(':')[0]))),outlets:(cfg.outlets||[]).filter(x=>owner||kitchens.length||outlets(x.id)).map(x=>({id:x.id,name:x.n})),shipments,events:state.events.filter(allowedEvent).slice(-80).reverse()};
  }
  function apply(me,b){
   return serialize(async()=>{
@@ -37,7 +39,7 @@ function createOperations({store,options,serialize,recipeMaster}){
    const duplicate=state.events.find(x=>x.id===b.id);
    if(duplicate){if(duplicate.fingerprint!==fingerprint)throw err('ID transaksi telah digunakan',409);return {ok:true,replayed:true,id:b.id}}
    const h=options.getHubHpp(),cfg=await store.get('cfg','main')||{},products=await store.list('products'),m=await recipeMaster();
-   const e={id:b.id,action:b.action,at:Date.now(),by:me.name,actor:me.id,note:String(b.note||'').slice(0,300),fingerprint};
+   const e={id:b.id,action:b.action,at:Date.now(),by:me.name,actor:me.id,note:String(b.note||'').trim().slice(0,300),fingerprint};
    const ops=[];
    function change(map,k,delta){const v=rounded((map[k]||0)+delta);if(v<0)throw err('Stok tidak cukup: '+k,409);if(!Number.isFinite(v)||v>1e12)throw err('Jumlah stok tidak valid');map[k]=v}
    function product(id,k){const p=products.find(x=>x.id===id&&x.active!==false&&x.k===k&&(!x.src||x.src==='sendiri'));if(!p)throw err('Produk produksi sendiri tidak ditemukan di dapur ini');return p}
@@ -53,9 +55,24 @@ function createOperations({store,options,serialize,recipeMaster}){
     validKitchen(me,b.kitchen);if(!['Owner','Gudang'].includes(me.role))throw err('Koreksi stok khusus Owner/Gudang',403);
     if(!e.note)throw err('Alasan atau referensi wajib diisi');
     const raw=b.action!=='finished-count',p=raw?material(b.materialId):product(b.productId,b.kitchen),k=key(b.kitchen,p.id),q=nonnegative(b.qty);
+    if(!raw&&p.po)throw err('Produk PO tidak termasuk stok retail');
     if(!raw&&!Number.isSafeInteger(q))throw err('Jumlah produk harus bilangan bulat');
     const map=b.action==='minimum'?(state.minimum=state.minimum||{}):raw?state.raw:state.finished,previous=map[k]||0;
+    if(b.expected!==undefined&&nonnegative(b.expected)!==previous)throw err('Stok telah berubah. Muat ulang dan hitung kembali.',409);
     map[k]=q;Object.assign(e,{kitchen:b.kitchen,materialId:raw?p.id:undefined,productId:raw?undefined:p.id,name:raw?p.nama:p.name,qty:q,previous,delta:rounded(q-previous),unit:raw?p.satuan:'pcs'});
+   }else if(b.action==='outlet-count'){
+    if(me.role!=='Owner')throw err('Koreksi stok outlet khusus Owner',403);
+    if(!e.note)throw err('Alasan koreksi wajib diisi');
+    const outlet=(cfg.outlets||[]).find(x=>x.id===b.outlet&&x.hubLocation);
+    if(!outlet)throw err('Outlet tidak ditemukan atau belum terhubung');
+    const p=products.find(x=>x.id===b.productId&&x.active!==false&&!x.po);
+    if(!p)throw err('Produk retail aktif tidak ditemukan');
+    const q=nonnegative(b.qty),k=key(outlet.id,p.id),previous=Number((await store.get('stock',k))?.q)||0;
+    if(!Number.isSafeInteger(q))throw err('Jumlah produk harus bilangan bulat');
+    if(nonnegative(b.expected)!==previous)throw err('Stok telah berubah. Muat ulang dan hitung kembali.',409);
+    const delta=q-previous;
+    if(delta)ops.push({col:'stock',id:k,delta});
+    Object.assign(e,{outlet:outlet.id,productId:p.id,name:p.name,qty:q,previous,delta,unit:'pcs'});
    }else if(b.action==='raw-in'||b.action==='raw-waste'){
     validKitchen(me,b.kitchen);const p=material(b.materialId),q=number(b.qty);
     if(!e.note)throw err('Catat sumber penerimaan atau alasan waste.');

@@ -251,6 +251,16 @@ function scoped(me,col,id,data,products){
  }
  return false;
 }
+const PAYMENT_METHODS=new Set(['cash','qris','transfer','ewallet','card']);
+const validDue=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const sumPays=d=>(d.pays||[]).reduce((n,p)=>n+p.a,0);
+function validatePayments(d,total,old,dated=false){
+ if(!Number.isSafeInteger(total)||total<0||!Array.isArray(d.pays)||d.pays.some(p=>!p||!PAYMENT_METHODS.has(p.m)||!Number.isSafeInteger(p.a)||p.a<0)||sumPays(d)>total)throw err('Pembayaran tidak valid atau melebihi tagihan');
+ const prior=old?.pays||[];
+ if(old&&(d.pays.length<prior.length||!same(prior,d.pays.slice(0,prior.length))))throw err('Pembayaran lama tidak boleh diubah',409);
+ if(dated&&d.pays.slice(prior.length).some(p=>!Number.isSafeInteger(p.at)||p.at<d.at||p.at>Date.now()+300000||p.a<=0||typeof p.id!=='string'||!p.id))throw err('Waktu/identitas pembayaran tidak valid');
+ if(dated&&new Set(d.pays.map(p=>p.id)).size!==d.pays.length)throw err('Pembayaran ganda',409);
+}
 async function validatePush(me,ops){
  const products=await store.list('products'),cfg=await store.get('cfg','main')||{};
  const expected=new Map(),deltas=new Map();
@@ -273,8 +283,33 @@ async function validatePush(me,ops){
   if(STRICT&&['history','orders','returns','shifts','waste','supret','recv'].includes(o.col)){
     if(o.del)throw err('Riwayat operasional tidak dapat dihapus lewat sinkronisasi.',403);
     if(d?.demo||d?.test)throw err('Data contoh tidak dapat dikirim ke database terpadu.',403);
-    if(o.col==='history'&&old&&!same(old,d))throw err('Struk sudah tercatat dan tidak boleh diubah.',409);
-    if(o.col==='history'&&(!Array.isArray(d.items)||!d.items.length||!Number.isSafeInteger(d.total)||d.total<0||!Array.isArray(d.pays)||d.pays.some(x=>!Number.isSafeInteger(x.a)||x.a<0)||d.pays.reduce((n,x)=>n+x.a,0)!==d.total))throw err('Struk atau pembayaran tidak valid');
+    if(o.col==='history'){
+      if(!Array.isArray(d.items)||!d.items.length)throw err('Nota tidak valid');
+      if(d.credit===true){
+        if(typeof d.cust?.name!=='string'||!d.cust.name.trim()||!validDue(d.dueDate)||!Number.isSafeInteger(d.at))throw err('Pelanggan dan jatuh tempo wajib diisi');
+        validatePayments(d,d.total,old,true);
+        if(old){const a={...old,pays:[]},b={...d,pays:[]};if(old.credit!==true||!same(a,b))throw err('Nota lama hanya bisa ditambah pelunasan',409);}
+        else if(sumPays(d)>=d.total)throw err('Nota piutang harus mempunyai sisa tagihan');
+      }else{
+        if(old&&!same(old,d))throw err('Struk sudah tercatat dan tidak boleh diubah.',409);
+        validatePayments(d,d.total,old);
+        if(sumPays(d)!==d.total)throw err('Pembayaran belum lunas');
+      }
+    }
+    if(o.col==='orders'){
+      validatePayments(d,d.t?.total,old);
+      if(!old&&d.status!=='open')throw err('Pesanan baru harus aktif');
+      if(!old&&sumPays(d)<d.t.total&&(typeof d.cust?.name!=='string'||!d.cust.name.trim()||!validDue(d.dueDate||d.pick?.d)))throw err('Jatuh tempo tidak valid');
+      if(old){
+        if(old.status==='cancel'&&!same(old,d))throw err('Pesanan dibatalkan',409);
+        for(const k of ['out','items','t','cust','at','dueDate','code'])if(!same(old[k],d[k]))throw err('Detail nota pesanan tidak dapat diubah',409);
+        if(old.status==='done'&&d.status!=='done')throw err('Pesanan sudah diserahkan',409);
+        if(old.status!==d.status&&d.status==='done'&&(!Object.values(d.kst||{}).every(v=>v==='sent')||(sumPays(d)<d.t.total&&!validDue(d.dueDate||d.pick?.d))))throw err('Pesanan belum siap atau jatuh tempo belum diisi',409);
+        if(old.status==='done'&&d.doneAt!==old.doneAt)throw err('Tanggal penyerahan tidak boleh diubah',409);
+        if(d.pays.length>(old.pays||[]).length&&d.status==='cancel')throw err('Tidak dapat membayar pesanan batal');
+        for(const p of d.pays.slice((old.pays||[]).length))if(!Number.isSafeInteger(p.at)||p.at<d.at||p.at>Date.now()+300000||p.a<=0)throw err('Waktu pembayaran tidak valid');
+      }
+    }
     if(d.id!==o.id)throw err('ID dokumen tidak cocok.');
     if(o.col==='history'&&!old)for(const i of d.items)debit(d.out,i);
     if(o.col==='waste'&&!old&&d.where==='toko')debit(d.out,{id:d.pid,qty:d.qty});
@@ -599,8 +634,9 @@ async function salesReport(from,to) {
     const cfg = (await store.get('cfg', 'main')) || {};
     const struk = (await store.rangeAt('history', t0, t1)).filter(h => !h.demo).map(h => ({
       no: h.no, out: h.out, at: h.at, sub: h.sub || 0, disc: h.disc || 0, tax: h.tax || 0, rounding: h.rounding || 0, total: h.total || 0,
-      pays: (h.pays || []).map(x => ({ m: x.m, a: x.a || 0 })), qty: (h.items || []).reduce((s, i) => s + (i.qty || 0), 0),
+      credit:h.credit===true, pays: h.credit===true?[]:(h.pays || []).map(x => ({ m: x.m, a: x.a || 0 })), qty: (h.items || []).reduce((s, i) => s + (i.qty || 0), 0),
     }));
+    const retailPays=[];for(const h of await store.list('history'))if(h.credit===true&&!h.demo)for(const x of h.pays||[])if(x.at>=t0&&x.at<=t1)retailPays.push({no:h.no,out:h.out,m:x.m,a:x.a,at:x.at});
     const poPays = [];
     for (const o of await store.list('orders')) for (const x of o.pays || []) {
       if (x.at >= t0 && x.at <= t1) poPays.push({ code: o.code, out: o.out, cust: (o.cust && o.cust.name) || '', status: o.status, m: x.m, a: x.a || 0, at: x.at });
@@ -608,7 +644,7 @@ async function salesReport(from,to) {
     const refunds = (await store.rangeAt('returns', t0, t1))
       .filter(r => r.kind === 'pelanggan' && r.status === 'approved' && r.res === 'refund' && Number(r.refund) > 0)
       .map(r => ({ code: r.code, out: r.out, at: r.at, refund: Number(r.refund) || 0 }));
-  return { app:'kasirku', biz:cfg.biz||'', outlets:(cfg.outlets||[]).map(o=>({id:o.id,n:o.n})),from,to,struk,poPays,refunds };
+  return { app:'kasirku', biz:cfg.biz||'', outlets:(cfg.outlets||[]).map(o=>({id:o.id,n:o.n})),from,to,struk,retailPays,poPays,refunds };
 }
 async function businessReport(from,to) {
   const report=await salesReport(from,to),t0=Date.parse(from+'T00:00:00+07:00'),t1=Date.parse(to+'T23:59:59.999+07:00');
@@ -636,7 +672,10 @@ async function businessReport(from,to) {
 
   const stocks=stockDocs.filter(x=>x.col==='stock').map(x=>({id:x.id,qty:Number(x.data.q)||0}));
   const sum=(a,f)=>a.reduce((n,x)=>n+(Number(f(x))||0),0);
-  return {receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,losses:[...losses.values()].sort((a,b)=>b.wasteCost+b.returnCost-a.wasteCost-a.returnCost),wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
+  const receivableRows=[...(await store.list('history')).filter(h=>h.credit===true&&!h.demo).map(h=>({total:h.total,pays:h.pays,due:h.dueDate})),...(await store.list('orders')).filter(o=>o.status!=='cancel').map(o=>({total:o.t?.total||0,pays:o.pays,due:o.dueDate||o.pick?.d}))].map(x=>({sisa:Math.max(0,x.total-sumPays(x)),due:x.due})).filter(x=>x.sisa>0);
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date());
+  const receivables={count:receivableRows.length,total:sum(receivableRows,x=>x.sisa),late:sum(receivableRows.filter(x=>x.due&&x.due<today),x=>x.sisa)};
+  return {receivables,receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,losses:[...losses.values()].sort((a,b)=>b.wasteCost+b.returnCost-a.wasteCost-a.returnCost),wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
 }
 const ready=(async()=>{ await store.init(); await ensureOwner();if(STRICT&&!await store.get('cfg','main'))await store.apply([{col:'cfg',id:'main',data:{biz:"Erly's Cake & Bakery",outlets:[],tax:0,mode:'excl',round:true,footer:'Terima kasih!'}}]); })();
 return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople};

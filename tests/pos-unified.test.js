@@ -142,8 +142,24 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal(planned.plans[0].target,20);assert.equal(planned.plans[0].actual,11);assert.equal(planned.minimum['KB:'+flour.id],250);assert.equal(planned.raw['KB:'+flour.id],188);
  assert.equal((await op('count-test','raw-count',{kitchen:'KB',materialId:flour.id,qty:200,note:'fixture count'},hub)).status,200);
  assert.equal((await op('count-test2','finished-count',{kitchen:'KB',productId:sku,qty:3,note:'fixture count'},hub)).status,200);
+ const adjust={outlet,productId:sku,qty:8,expected:5,note:'Stok fisik uji'};
+ assert.equal((await op('outlet-count-deny','outlet-count',adjust,cashier)).status,403);
+ assert.equal((await op('outlet-count-note','outlet-count',{...adjust,note:'   '},hub)).status,400);
+ assert.equal((await op('outlet-count-neg','outlet-count',{...adjust,qty:-1},hub)).status,400);
+ assert.equal((await op('outlet-count-fraction','outlet-count',{...adjust,qty:1.5},hub)).status,400);
+ assert.equal((await op('outlet-count-stale','outlet-count',{...adjust,expected:99},hub)).status,409);
+ assert.equal((await op('outlet-count-01','outlet-count',adjust,hub)).status,200);
+ assert.equal((await op('outlet-count-01','outlet-count',adjust,hub)).body.replayed,true);
+ const corrected=(await call('GET',operation,undefined,hub)).body;
+ assert.equal(corrected.outletStock[outlet+':'+sku],8);
+ const audit=corrected.events.find(e=>e.action==='outlet-count');assert.equal(audit.previous,5);assert.equal(audit.delta,3);assert.equal(audit.note,adjust.note);
+ assert.equal((await op('outlet-count-02','outlet-count',{...adjust,qty:0,expected:8},hub)).status,200);
+ assert.equal((await call('GET',operation,undefined,hub)).body.outletStock[outlet+':'+sku],0);
+ assert.equal((await op('outlet-count-03','outlet-count',{...adjust,qty:5,expected:0},hub)).status,200);
+ assert.equal((await op('raw-count-stale','raw-count',{kitchen:'KB',materialId:flour.id,qty:0,expected:188,note:'stale'},hub)).status,409);
+
  // PO production consumes the recipe but is reserved to the order, not retail stock.
- const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],pays:[],cust:{name:'Pelanggan Uji'},pick:{d:'2026-12-21',t:'11:00'}};
+ const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],t:{total:8000},pays:[],cust:{name:'Pelanggan Uji'},pick:{d:'2026-12-21',t:'11:00'}};
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-01',ops:[{col:'orders',id:order.id,data:order}]},cashier)).status,200);
  assert.equal((await op('po-prod-001','produce-order',{kitchen:'KB',productId:sku,qty:4,orderId:order.id},cook)).status,200);
  const poData=(await call('GET',operation,undefined,cook)).body;
@@ -151,6 +167,15 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal(poData.orders[0].items[0].produced,4);
  const poPull=(await call('GET','/pos/api/pull?since=0',undefined,cook)).body;
  assert.equal(poPull.changes.find(c=>c.col==='orders'&&c.id===order.id).data.kst.KB,'ready');
+ const readyOrder=poPull.changes.find(c=>c.col==='orders'&&c.id===order.id).data;
+ const sent={...readyOrder,kst:{KB:'sent'}};
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-send',ops:[{col:'orders',id:order.id,data:sent}]},cook)).status,200);
+ const done={...sent,status:'done',doneAt:Date.now()};
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-done',ops:[{col:'orders',id:order.id,data:done}]},cashier)).status,200);
+ const installment={...done,pays:[{m:'cash',a:1000,at:Date.now()}]};
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-pay',ops:[{col:'orders',id:order.id,data:installment}]},cashier)).status,200);
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-change',ops:[{col:'orders',id:order.id,data:{...installment,pays:[{m:'cash',a:500,at:Date.now()}]}}]},cashier)).status,409);
+
  const report=(await call('GET','/api/business?from=2026-12-20&to=2026-12-20',undefined,hub)).body;
  assert.equal(report.reconciliation.unposted,1);
  assert.equal(report.storage,'sqlite');assert.equal(report.pos.sales,4000);assert.equal(report.finance.income,0);
@@ -162,6 +187,22 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal(finalReport.finance.income,4000);assert.equal(finalReport.reconciliation.posted,1);
  assert.ok(fs.existsSync(path.join(s.dir,'erlys-hub.sqlite')));
  assert.ok(!fs.existsSync(path.join(s.dir,'pos-data.json')));
+ // Credit sale and installments: no imaginary cash, no second stock debit.
+ const txAt=Date.now()-3600000, credit={id:'credit-test',no:'#9876',out:outlet,at:txAt,total:2000,credit:true,cust:{name:'Uji piutang'},dueDate:'2026-12-31',items:[{id:sku,qty:1,price:2000}],pays:[]};
+ const push=(batchId,ops,token=cashier)=>call('POST','/pos/api/push',{batchId,ops},token);
+ const create=[{col:'history',id:credit.id,data:credit},{col:'stock',id:outlet+':'+sku,delta:-1}];
+ assert.equal((await push('synthetic-credit-01',create)).status,200);
+ assert.equal((await push('synthetic-credit-01',create)).body.replayed,true);
+ const pay1={id:'c-pay-1',at:Date.now(),m:'cash',a:500};
+ const paid={...credit,pays:[pay1]};
+ assert.equal((await push('synthetic-credit-02',[{col:'history',id:credit.id,data:paid}])).status,200);
+ assert.equal((await push('synthetic-credit-03',[{col:'history',id:credit.id,data:{...credit,pays:[{...pay1,a:600}]}}])).status,409);
+ assert.equal((await push('synthetic-credit-04',[{col:'history',id:credit.id,data:{...paid,pays:[pay1,{id:'c-pay-2',at:Date.now(),m:'cash',a:1800}]}}])).status,400);
+ assert.equal((await push('synthetic-credit-05',[{col:'history',id:credit.id,data:{...paid,pays:[pay1,{id:'c-pay-2',at:Date.now(),m:'cash',a:1500}]}}])).status,200);
+ const counts=(await call('GET',operation,undefined,hub)).body;
+ assert.equal(counts.outletStock[outlet+':'+sku],4);
+ // Restore synthetic stock count for prior backup assertion.
+ assert.equal((await op('outlet-credit-restore','outlet-count',{...adjust,qty:5,expected:4},hub)).status,200);
  const backup=await fetch(s.base+'/api/backup',{headers:{Authorization:'Bearer '+hub}});assert.equal(backup.status,200);const bytes=Buffer.from(await backup.arrayBuffer());assert.ok(bytes.includes(Buffer.from('pos-data.json')));assert.ok(bytes.includes(Buffer.from('h-test')));
  const restoredDir=fs.mkdtempSync(path.join(os.tmpdir(),'hub-restore-'));t.after(()=>fs.rmSync(restoredDir,{recursive:true,force:true}));
  const zip=require('../lib/xlsx-read').unzipEntries(bytes),{openStorage,FILES}=require('../lib/storage');
