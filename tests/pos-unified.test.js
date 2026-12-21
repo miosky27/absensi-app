@@ -106,7 +106,21 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal((await call('GET',people,undefined,cashier)).status,401);
  const flour=(await call('POST','/api/hpp/bahan',{nama:'Tepung uji',satuan:'gram',harga:10},hub)).body.bahan;
  const r=(await call('POST','/api/hpp/produk',{nama:'Kue uji',porsiHasil:10,resep:[{bahanId:flour.id,jumlah:100}]},hub)).body.produk;
- const sku=(await call('POST',recipe,{action:'create',recipeId:r.id,price:2000,category:'basah',kitchen:'KB'},hub)).body.links[0].productId;
+ // The inventory product editor writes to the POS catalog, not a second master.
+ const sku='p-inventory-test',master={id:sku,name:'Kue uji',price:2000,cat:'basah',k:'KB',active:true,po:false,src:'sendiri'};
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-master-create',ops:[{col:'products',id:sku,data:master}]},cashier)).status,403);
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-master-create',ops:[{col:'products',id:sku,data:master}]},hub)).status,200);
+ assert.equal((await call('POST',recipe,{productId:sku,recipeId:r.id},hub)).status,200);
+ const catalog=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ assert.equal(catalog.changes.find(c=>c.col==='products'&&c.id===sku).data.name,master.name);
+ const updated={...master,name:'Kue uji baru'};
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-master-edit',ops:[{col:'products',id:sku,data:updated}]},hub)).status,200);
+ const updatedCatalog=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ const inventory=(await call('GET',operation,undefined,hub)).body;
+ assert.equal(updatedCatalog.changes.find(c=>c.col==='products'&&c.id===sku).data.name,updated.name);
+ assert.equal(inventory.products.find(p=>p.id===sku).name,updated.name);
+ assert.equal(inventory.products.find(p=>p.id===sku).recipeId,r.id);
+ assert.equal(inventory.outletProducts.find(p=>p.id===sku).name,updated.name);
  const op=(id,action,fields,token)=>call('POST',operation,{id:'synthetic-'+id,action,...fields},token);
  assert.equal((await op('raw-other','raw-in',{kitchen:'RT',materialId:flour.id,qty:100,note:'test'},cook)).status,403);
  assert.equal((await op('raw-cashier','raw-in',{kitchen:'KB',materialId:flour.id,qty:100,note:'test'},cashier)).status,403);

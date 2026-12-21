@@ -30,7 +30,22 @@ test('One workspace routes all module buttons, ignores forged messages, restores
  for(const route of ['operasi:finished','stok','operasi:production','dapur','operasi:distribution','kasir','produk','promo','laporan','retur','pesanan','wa','setelan']){
    click(route);assert.equal(post.at(-1)[0].view,route.split(':')[0]);assert.equal(element('hubPosFrame').src,src);
  }
- click('produk');assert.equal(element('pjBody').hidden,true);
+ click('produk');assert.equal(element('pjBody').hidden,false);
+ assert.equal(vm.runInContext('hubPosPage',ctx),'persediaan');
+ ctx.loadHpp=()=>{};
+ handlers.click({target:{closest:s=>s==='[data-pos-native]'?{dataset:{posNative:'master-bahan'}}:null}});
+ assert.equal(element('inventoryMasterBody').hidden,false);assert.equal(element('hubPosWorkspace').hidden,true);
+ click('operasi:raw');assert.equal(element('inventoryMasterBody').hidden,true);assert.equal(element('hubPosWorkspace').hidden,false);
  ctx.goPage('invoice');assert.equal(element('hubPosWorkspace').hidden,true);assert.equal(element('pjBody').hidden,false);assert.equal(element('invBody').hidden,false);
  vm.runInContext('resetHubPos()',ctx);assert.equal(element('hubPosFrame').src,'');
+});
+
+test('Master management is centralized under Persediaan, recipes link existing catalog IDs',()=>{
+ const html=read('public/admin.html'),business=read('public/business.js'),pos=read('pos/public/index.html');
+ const inventory=html.match(/<div id="page-persediaan"[\s\S]*?(?=<div id="page-distribusi")/)[0];
+ assert.match(inventory,/data-pos-native="master-bahan"/);assert.match(inventory,/data-pos-open="produk"/);
+ assert.doesNotMatch(html.match(/<div id="page-penjualan"[\s\S]*?(?=<div id="page-invoice")/)[0],/data-pos-open="produk"/);
+ assert.match(business,/body:\{productId,recipeId\}/);assert.doesNotMatch(business,/action:'create',recipeId/);
+ assert.match(pos,/PR_RAW\.map\(r=>PR\[r\[0\]\]\)/);
+ assert.match(pos,/d\.products\.filter\(p=>p\.kitchen===k/);
 });
