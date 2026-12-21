@@ -251,6 +251,9 @@ function scoped(me,col,id,data,products){
  }
  return false;
 }
+// Customer master stays in Hub invoices; cashiers receive only point-of-sale contact fields.
+const CUSTOMER_ROLES=new Set(['Owner','SPV','Kasir']);
+const posCustomers=()=> (options.getHubCustomers?.()||[]).filter(p=>p.aktif!==false).map(p=>({id:p.id,name:p.nama,tel:p.telp||'',addr:p.alamat||''})).sort((a,b)=>a.name.localeCompare(b.name,'id'));
 const PAYMENT_METHODS=new Set(['cash','qris','transfer','ewallet','card']);
 const validDue=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const sumPays=d=>(d.pays||[]).reduce((n,p)=>n+p.a,0);
@@ -283,6 +286,11 @@ async function validatePush(me,ops){
   if(STRICT&&['history','orders','returns','shifts','waste','supret','recv'].includes(o.col)){
     if(o.del)throw err('Riwayat operasional tidak dapat dihapus lewat sinkronisasi.',403);
     if(d?.demo||d?.test)throw err('Data contoh tidak dapat dikirim ke database terpadu.',403);
+    if(!old&&['history','orders'].includes(o.col)&&d.cust?.id!=null){
+      if(!CUSTOMER_ROLES.has(me.role))throw err('Akses pelanggan ditolak',403);
+      if(typeof d.cust.id!=='string'||!(options.getHubCustomers?.()||[]).some(p=>p.id===d.cust.id))throw err('Pelanggan master tidak ditemukan',409);
+      if(typeof d.cust.name!=='string'||!d.cust.name.trim())throw err('Nama pelanggan wajib diisi');
+    }
     if(o.col==='history'){
       if(!Array.isArray(d.items)||!d.items.length)throw err('Nota tidak valid');
       if(d.credit===true){
@@ -458,7 +466,7 @@ async function route(req, res) {
     const r = await store.since(since),products=STRICT?await store.list('products'):[];
     r.changes=r.changes.filter(c=>COLS.includes(c.col)&&(!STRICT||scoped(me,c.col,c.id,c.data,products)));
     if(STRICT)for(const c of r.changes)if(c.col==='cfg'&&c.data){c.data={...c.data};delete c.data.pin;}
-    r.meta = await store.meta(); r.hubCosts=(await recipeMaster()).costs;r.strict=STRICT;return send(res, 200, r);
+    r.meta = await store.meta(); if(CUSTOMER_ROLES.has(me.role))r.customers=posCustomers(); r.hubCosts=(await recipeMaster()).costs;r.strict=STRICT;return send(res, 200, r);
   }
   if (p === '/api/push' && req.method === 'POST') {
     const b = json(await readBody(req)); if (!validOps(b.ops)) return send(res, 400, { error: 'ops tidak valid' });
