@@ -528,7 +528,7 @@
       <div class="sub">Masuk ke Erly's Hub dengan akun admin.</div>
       <div class="field"><label>Email Admin</label><input type="email" id="emailInput" placeholder="nama@email.com" /></div>
       <div class="field"><label>Password Admin</label><input type="password" id="pwInput" /></div>
-      <button class="btn" id="loginBtn" style="width:100%;margin-top:6px">Masuk</button>
+      <div class="field"><label for="adminOtp">Kode autentikasi (jika diaktifkan)</label><input id="adminOtp" type="text" inputmode="text" autocomplete="one-time-code" maxlength="16" placeholder="Kode MFA / pemulihan"></div><button class="btn" id="loginBtn" style="width:100%;margin-top:6px">Masuk</button>
       <div id="loginErr" style="color:var(--red);font-size:13px;margin-top:10px"></div>
     </div>
   </div>
@@ -603,7 +603,7 @@
         <div class="page-head">
           <div><h2 class="page-title">Dashboard</h2><div class="page-sub" data-today-label></div></div>
         </div>
-        <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px"><div><b>Dashboard bisnis</b><div class="hint">Keuangan, penjualan, piutang dan operasional.</div></div><button class="btn small" data-goto="bisnis">Buka</button></div>
+        <section class="card"><div class="card-head"><div><h3 class="card-title">Ringkasan bisnis bulan ini</h3><div class="hint">Pembukuan dan arus kas</div></div><button class="btn small" data-goto="bisnis">Laporan lengkap</button></div><div id="dashBusinessSummary" class="biz-grid"><div class="empty">Memuat...</div></div></section><h3 class="section-title">SDM &amp; kehadiran</h3>
         <div class="kpi-grid" id="dashGrid"></div>
 
         <div class="dash-mobile-only">
@@ -1032,7 +1032,7 @@
             <div class="card">
               <h3 class="card-title">Akun Admin</h3>
               <div class="hint" style="margin:4px 0 14px">Kosongkan jika tidak ingin mengganti.</div>
-              <div class="field"><label>Ganti Email Admin</label><input type="email" id="cfgEmail" placeholder="nama@email.com" /></div>
+              <div class="field"><label>Email Admin</label><input type="email" id="cfgEmail" readonly placeholder="nama@email.com" /></div><button class="btn secondary small" type="button" id="securityProfile">Ubah profil admin</button>
               <div class="hint" style="margin:0">Password admin diubah lewat tombol Admin di kanan atas, menu Profil Admin.</div>
             </div>
             <div class="card">
@@ -1046,6 +1046,12 @@
               </div>
             </div>
             <div class="card">
+              <h3 class="card-title">Keamanan akun</h3>
+              <p class="hint" id="securityStatus">Autentikasi dua langkah dan riwayat perubahan.</p>
+              <button class="btn secondary" id="securityMfa" type="button">Kelola MFA</button>
+              <button class="btn secondary" id="securityDelegates" type="button">Akun manajemen terbatas</button>
+              <button class="btn secondary" id="securityAudit" type="button">Riwayat aktivitas</button>
+            </div><div class="card">
               <h3 class="card-title">Backup Data</h3>
               <div class="hint" style="margin:4px 0 14px">Unduh satu file .zip berisi data absensi, gaji, kasbon, izin/cuti, dan foto.</div>
               <button class="btn secondary" id="downloadBackupBtn" type="button"><svg class="ic"><use href="#i-download"/></svg>Unduh Backup</button>
@@ -1335,10 +1341,11 @@ document.getElementById('loginBtn').addEventListener('click', async () => {
   const email = document.getElementById('emailInput').value.trim();
   const password = document.getElementById('pwInput').value;
   const res = await fetch('/api/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, otp:document.getElementById("adminOtp").value.trim() }),
   });
   const data = await res.json();
   if (!res.ok) { document.getElementById('loginErr').textContent = data.error; return; }
+  if(data.delegate){sessionStorage.setItem('erlys_delegate_token',data.token);location.assign('/management.html');return;}
   token = data.token;
   localStorage.setItem('absensi_admin_token', token);
   showApp();
@@ -2528,6 +2535,7 @@ function renderAbsenGagal(list) {
 }
 
 async function loadDashboard() {
+  if(typeof loadBusinessSummary==='function')loadBusinessSummary();
   const res = await fetch('/api/dashboard-summary', { headers: authHeaders() });
   if (!res.ok) return;
   const d = await res.json();
@@ -3487,8 +3495,6 @@ async function saveEmployees() {
 
 document.getElementById('saveCfgBtn').addEventListener('click', async () => {
   const body = { locations: cleanLocations() };
-  const email = document.getElementById('cfgEmail').value.trim();
-  if (email) body.adminEmail = email;
   const res = await fetch('/api/config', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body),
   });
@@ -4775,5 +4781,6 @@ function invBadgeRefresh() { if (!token) return; hubApi('/api/invoice').then((d)
 invBadgeRefresh();
 </script>
 <script src="/business.js"></script>
+<script src="/security-ui.js"></script>
 </body>
 </html>

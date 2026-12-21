@@ -831,6 +831,7 @@ function loginScreen(err){
     <form id="posLoginForm">
       <label for="lg_identifier">Email atau nomor HP</label><input id="lg_identifier" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="254" placeholder="Email / 08xxxxxxxxxx" value="${esc(LG.identifier)}">
       <label for="lg_pw">Password</label><div class="pw-wrap"><input id="lg_pw" type="password" autocomplete="current-password" maxlength="512" required placeholder="Masukkan password"><button type="button" class="pw-show" id="lg_show" aria-label="Tampilkan password">Lihat</button></div>
+      <label for="lg_otp">Kode MFA (jika diaktifkan)</label><input id="lg_otp" type="text" maxlength="16" autocomplete="one-time-code" placeholder="Kode MFA / pemulihan">
       <button class="go" id="lg_submit" type="submit" ${LG.busy?'disabled':''}>${LG.busy?'Memeriksa…':'Masuk'}</button>
       ${e}</form></div></div>`;
   L.classList.add('on');
@@ -911,7 +912,7 @@ Object.assign(H,{
     if(LG.busy)return;LG.identifier=($('#lg_identifier')||{}).value?.trim()||'';const pw=($('#lg_pw')||{}).value||'';
     if(!LG.identifier||!pw){loginScreen('Isi email atau nomor HP dan password.');return;}
     LG.busy=true;const btn=$('#lg_submit');btn.disabled=true;btn.textContent='Memeriksa…';const oldErr=$('#posLoginForm .err');if(oldErr)oldErr.remove();
-    try{const r=await api('/api/login',{identifier:LG.identifier,password:pw});ON.tok=r.token;try{localStorage.setItem('erlyshub_pos_v1_kasirku_tok',r.token)}catch(e){}LG.busy=false;startOnline(r.user)}
+    try{const r=await api('/api/login',{identifier:LG.identifier,password:pw,otp:$('#lg_otp')?.value.trim()});ON.tok=r.token;try{localStorage.setItem('erlyshub_pos_v1_kasirku_tok',r.token)}catch(e){}LG.busy=false;startOnline(r.user)}
     catch(e){LG.busy=false;loginScreen(e.message==='Failed to fetch'?'Tidak dapat terhubung ke server. Coba lagi.':e.message);$('#lg_pw').focus()}
   },
   pwsave:async()=>{try{await api('/api/me/password',{old:$('#pw_old').value,new:$('#pw_new').value});closeModal();toast('Password diganti')}catch(e){toast(e.message)}},
@@ -1314,7 +1315,7 @@ async function confirmSale(col,id){
 }
 H.retrySale=d=>confirmSale(d.k,d.v);
 const OP={data:null,loading:false,pending:null,error:'',action:'',kitchen:''};
-const opLabel={ 'raw-in':'Terima bahan baku','raw-waste':'Bahan rusak / susut','produce':'Catat produksi retail','produce-order':'Produksi pesanan (PO)','finished-waste':'Waste hasil produksi','dispatch':'Kirim ke outlet','receive':'Terima kiriman','cancel-dispatch':'Batalkan kiriman'};
+const opLabel={plan:'Target produksi harian',minimum:'Atur stok minimum','raw-count':'Opname bahan baku','finished-count':'Opname barang jadi', 'raw-in':'Terima bahan baku','raw-waste':'Bahan rusak / susut','produce':'Catat produksi retail','produce-order':'Produksi pesanan (PO)','finished-waste':'Waste hasil produksi','dispatch':'Kirim ke outlet','receive':'Terima kiriman','cancel-dispatch':'Batalkan kiriman'};
 function opKey(){return 'erlyshub_ops_pending:'+ON.user.id}
 async function loadOperations(){
  if(OP.loading)return;OP.loading=true;
@@ -1325,7 +1326,7 @@ function vOperasi(){
  const d=OP.data;if(!d)return '<div class="pad"><div class="card cd">Memuat persediaan…</div></div>';
  const rows=(a,f)=>a.map(f).join('')||'<div class="sm" style="color:var(--mut)">Belum ada data.</div>';
  const item=(name,qty,unit='')=>`<div class="row between" style="padding:7px 0;border-bottom:1px solid var(--line)"><span>${esc(name)}</span><b>${Number(qty||0).toLocaleString('id-ID')} ${esc(unit)}</b></div>`;
- const kitchens=d.kitchens.map(k=>`<div class="card cd" style="margin-bottom:12px"><h3>${esc(KIT[k].n)}</h3><div class="row wrap" style="flex-wrap:wrap;margin-bottom:12px">${['raw-in','raw-waste','produce','produce-order','finished-waste','dispatch'].filter(a=>!a.startsWith('produce')||S.role!=='Gudang').map(a=>`<button class="btn ${a==='produce'?'p':''}" data-a="opform" data-v="${a}" data-k="${k}">${opLabel[a]}</button>`).join('')}</div><div class="g2"><div><h4>Bahan baku</h4>${rows(d.materials,m=>item(m.name,d.raw[k+':'+m.id],m.unit))}</div><div><h4>Hasil jadi siap kirim</h4>${rows(d.products.filter(p=>p.kitchen===k&&!p.po),p=>item(p.name,d.finished[k+':'+p.id],'pcs'))}</div></div></div>`).join('');
+ const kitchens=d.kitchens.map(k=>`<div class="card cd" style="margin-bottom:12px"><h3>${esc(KIT[k].n)}</h3><div class="row wrap" style="flex-wrap:wrap;margin-bottom:12px">${['plan','raw-in','raw-waste','produce','produce-order','finished-waste','dispatch','minimum','raw-count','finished-count'].filter(a=>!['plan','produce','produce-order'].includes(a)||S.role!=='Gudang').filter(a=>!['minimum','raw-count','finished-count'].includes(a)||['Owner','Gudang'].includes(S.role)).map(a=>`<button class="btn ${a==='produce'?'p':''}" data-a="opform" data-v="${a}" data-k="${k}">${opLabel[a]}</button>`).join('')}</div><div class="g2"><div><h4>Bahan baku</h4>${rows(d.materials,m=>item(m.name+((d.minimum||{})[k+':'+m.id]>0&&Number(d.raw[k+':'+m.id]||0)<=(d.minimum||{})[k+':'+m.id]?' · Stok rendah':''),d.raw[k+':'+m.id],m.unit))}</div><div><h4>Hasil jadi siap kirim</h4>${rows(d.products.filter(p=>p.kitchen===k&&!p.po),p=>item(p.name,d.finished[k+':'+p.id],'pcs'))}</div></div><h4 style="margin-top:12px">Target retail hari ini</h4>${rows((d.plans||[]).filter(p=>p.kitchen===k),p=>item(p.name+' · target '+p.target,p.actual,'pcs tercatat'))}</div>`).join('');
  const shipments=rows(d.shipments.slice().reverse(),x=>`<div class="card cd" style="margin-bottom:8px"><div class="row between"><b>${esc(x.name)} · ${x.qty} pcs</b><span class="bd ${x.status==='received'?'lunas':'gray'}">${{sent:'Dalam pengiriman',received:'Diterima',cancelled:'Dibatalkan'}[x.status]}</span></div><div class="sm">${esc(KIT[x.kitchen].s)} → ${esc(x.outletName)} · ${dLabel(dk(x.at))}</div>${x.status==='sent'&&(['Owner','Kasir','SPV'].includes(S.role))?`<button class="btn p" style="margin-top:6px" data-a="opship" data-v="receive" data-id="${esc(x.id)}">Terima kiriman</button>`:''}${x.status==='sent'&&d.kitchens.includes(x.kitchen)?`<button class="btn d" style="margin-top:6px" data-a="opship" data-v="cancel-dispatch" data-id="${esc(x.id)}">Batalkan kiriman</button>`:''}</div>`);
  const recent=rows(d.events,x=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(opLabel[x.action]||x.action)} · ${esc(x.name||'')}</b><div class="sm">${esc(x.by)} · ${dLabel(dk(x.at))} ${fT(x.at)}</div></div><b>${x.qty||''} ${esc(x.unit||'pcs')}</b></div>`);
  return `<div class="pad"><div class="toprow"><div class="sp"></div><button class="btn" data-a="oprefresh">Muat ulang</button></div>${OP.error?`<div class="note">${esc(OP.error)}</div>`:''}${OP.pending?'<div class="note">Ada transaksi belum terkonfirmasi. <button class="btn" data-a="opretry">Kirim ulang transaksi yang sama</button></div>':''}${kitchens}<h3 style="margin:16px 0 8px">Pengiriman</h3>${shipments}<div class="card cd" style="margin-top:12px"><h3>Riwayat operasional</h3>${recent}</div></div>`;
@@ -1334,11 +1335,15 @@ function opForm(action,k,shipmentId){
  if(OP.pending){toast('Selesaikan transaksi tertunda dahulu.');return}
  const d=OP.data;OP.action=action;OP.kitchen=k;OP.shipmentId=shipmentId;
  const options=a=>a.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}${x.unit?' ('+esc(x.unit)+')':''}</option>`).join('');
- const material=action.startsWith('raw-'),ship=['receive','cancel-dispatch'].includes(action);
+ const material=action.startsWith('raw-')||action==='minimum',ship=['receive','cancel-dispatch'].includes(action);
  const list=material?d.materials:d.products.filter(p=>p.kitchen===k&&(action==='produce-order'?p.recipeId:!p.po&&(action!=='produce'||p.recipeId)));
  const orderField=action==='produce-order'?`<label class="lbl">Pesanan</label><select class="inp" id="op_order"><option value="">Pilih pesanan</option>${(d.orders||[]).filter(o=>o.items.some(i=>i.kitchen===k&&i.produced<i.qty)).map(o=>`<option value="${esc(o.id)}">${esc(o.code)} · ${esc(o.items.filter(i=>i.kitchen===k&&i.produced<i.qty).map(i=>i.name+' '+(i.qty-i.produced)+' pcs').join(', '))}</option>`).join('')}</select>`:'';
- const html=ship?'<p>Pastikan jumlah fisik sesuai dengan kiriman. Jika tidak sesuai, hubungi dapur sebelum konfirmasi.</p>':`${orderField}<label class="lbl">${material?'Bahan baku':'Produk'}</label><select class="inp" id="op_item"><option value="">Pilih</option>${options(list)}</select><label class="lbl">Jumlah ${material?'(satuan bahan)':'(pcs)'}</label><input class="inp" id="op_qty" type="number" inputmode="decimal" min="0" step="${material?'any':'1'}">${action==='dispatch'?`<label class="lbl">Outlet tujuan</label><select class="inp" id="op_out"><option value="">Pilih outlet</option>${options(d.outlets)}</select>`:''}${action.startsWith('produce')?'<div class="note">Pemakaian bahan dihitung dari resep HPP dan jumlah hasil, termasuk buffer susut. Catat bila ada perbedaan aktual.</div>':''}`;
+ const html=ship?'<p>Pastikan jumlah fisik sesuai dengan kiriman. Jika tidak sesuai, hubungi dapur sebelum konfirmasi.</p>':`${orderField}<label class="lbl">${material?'Bahan baku':'Produk'}</label><select class="inp" id="op_item"><option value="">Pilih</option>${options(list)}</select><label class="lbl">Jumlah ${material?'(satuan bahan)':'(pcs)'}</label><input class="inp" id="op_qty" type="number" inputmode="decimal" min="0" step="${material?'any':'1'}">${action==='dispatch'?`<label class="lbl">Outlet tujuan</label><select class="inp" id="op_out"><option value="">Pilih outlet</option>${options(d.outlets)}</select>`:''}${action.startsWith('produce')?'<div class="note">Takaran rencana dihitung dari resep. Aktifkan catatan aktual jika berbeda.</div><label><input type="checkbox" id="op_actual"> Catat takaran aktual</label><div id="op_ingredients"></div>':''}`;
  modal(`<div class="mh"><h3>${esc(opLabel[action])}</h3><button class="btn sm" data-a="close">✕</button></div><div class="mb">${html}<label class="lbl">Catatan / sumber / alasan</label><input class="inp" id="op_note"></div><div class="mf"><button class="btn" data-a="close">Batal</button><button class="btn p" data-a="opsubmit">Konfirmasi</button></div>`)
+ if(action.startsWith('produce')){
+  const update=()=>{const dest=$('#op_ingredients'),q=Number($('#op_qty').value),recipe=d.recipes?.[$('#op_item').value]||{};dest.innerHTML=$('#op_actual').checked?Object.entries(recipe).map(([id,unit])=>{const m=d.materials.find(x=>x.id===id);return '<label class="lbl">'+esc(m?.name||id)+' · '+esc(m?.unit||'')+'</label><input class="inp" data-op-material="'+esc(id)+'" type="number" inputmode="decimal" min="0" step="any" value="'+Math.round(unit*q*1e6)/1e6+'">'}).join(''):'';};
+  $('#op_actual').onchange=update;$('#op_item').onchange=update;$('#op_qty').onchange=update;
+ }
 }
 async function submitOperation(b){
  if(OP.loading)return;OP.pending=b;OP.loading=true;
@@ -1349,8 +1354,9 @@ async function submitOperation(b){
 Object.assign(H,{oprefresh:()=>loadOperations(),opform:d=>opForm(d.v,d.k),opship:d=>opForm(d.v,'',d.id),opretry:()=>OP.pending&&submitOperation(OP.pending),opsubmit:()=>{
  if(OP.loading)return;
  const item=$('#op_item')?.value,qty=Number($('#op_qty')?.value||0),note=$('#op_note')?.value||'',action=OP.action;
- if(!['receive','cancel-dispatch'].includes(action)&&(!item||qty<=0)){toast('Pilih item dan jumlah yang valid');return}
- const b={id:crypto.randomUUID(),action,kitchen:OP.kitchen,qty,note,materialId:action.startsWith('raw-')?item:undefined,productId:action.startsWith('raw-')?undefined:item,outlet:$('#op_out')?.value,shipmentId:OP.shipmentId,orderId:$('#op_order')?.value};
+ if(!['receive','cancel-dispatch'].includes(action)&&(!item||!Number.isFinite(qty)||qty<0||(!['minimum','raw-count','finished-count'].includes(action)&&qty===0))){toast('Pilih item dan jumlah yang valid');return}
+ const b={id:crypto.randomUUID(),action,kitchen:OP.kitchen,qty,note,materialId:action.startsWith('raw-')||action==='minimum'?item:undefined,productId:action.startsWith('raw-')||action==='minimum'?undefined:item,outlet:$('#op_out')?.value,shipmentId:OP.shipmentId,orderId:$('#op_order')?.value};
+ if($('#op_actual')?.checked){b.used=Object.fromEntries([...document.querySelectorAll('[data-op-material]')].map(el=>[el.dataset.opMaterial,Number(el.value)]));}
  submitOperation(b);
 }});
 S=blankState(); ON.on=true; render();

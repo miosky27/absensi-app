@@ -133,7 +133,7 @@ const normPhone = v => { let d = String(v || '').replace(/\D/g, ''); if (d.start
 const normEmail=v=>String(v??'').trim().toLowerCase();
 const isEmail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const loginPhone=v=>/^\+?[0-9\s().-]+$/.test(v)?normPhone(v):'';
-function adminRevision(c){return c&&typeof c.password==='string'&&c.password?crypto.createHmac('sha256',SECRET).update(JSON.stringify([normEmail(c.email),c.password])).digest('hex'):null;}
+function adminRevision(c){return c&&typeof (c.revision||c.password)==='string'&&(c.revision||c.password)?crypto.createHmac('sha256',SECRET).update(JSON.stringify([normEmail(c.email),c.revision||c.password])).digest('hex'):null;}
 function passwordEqual(a,b){if(typeof a!=='string'||typeof b!=='string'||!a||!b)return false;const digest=v=>crypto.createHash('sha256').update(v).digest();return crypto.timingSafeEqual(digest(a),digest(b));}
 const pub = u => ({ id: u.id, name: u.name, phone: u.phone || null, role: u.role, out: u.out || null, kk: u.kk || null, admin: !!u.admin });
 const checkPw = (u, pw) => { const h = u.hash || u.pin; if (!h || !u.salt) return false; const a = Buffer.from(hashPin(pw || '', u.salt), 'hex'), b = Buffer.from(h, 'hex'); return a.length === b.length && crypto.timingSafeEqual(a, b); };
@@ -377,7 +377,7 @@ async function route(req, res) {
       if(isEmail(login)){
         const email=normEmail(login),admin=options.getHubAdminCredential?.();
         if(admin&&email===normEmail(admin.email)){
-          if(passwordEqual(pw,admin.password)){x=us.find(v=>v.admin);revision=adminRevision(admin);}
+          if(options.verifyHubAdmin?options.verifyHubAdmin(pw,b.otp):passwordEqual(pw,admin.password)){x=us.find(v=>v.admin);revision=adminRevision(admin);}
         }else{
           const employees=options.getHubPeople().employees.filter(e=>(e.status||'aktif').toLowerCase()==='aktif'&&normEmail(e.email)===email);
           if(employees.length===1){
@@ -390,7 +390,8 @@ async function route(req, res) {
         if(matches.length===1&&checkPw(matches[0],pw))x=matches[0];
       }
     }
-    if(!x){failed(ip);return send(res,401,{error:'Email/nomor HP atau password salah.'});}
+    if(!x){failed(ip);return send(res,401,{error:'Email/nomor HP, password, atau kode autentikasi salah.'});}
+    options.auditEvent?.(x.id,'pos/login','POST',200);
     return send(res,200,{token:sign({uid:x.id,exp:Date.now()+(x.admin?7:30)*864e5,...(x.admin?{adminRevision:revision}:{})}),user:pub(identity(x))});
   }
 
@@ -400,6 +401,7 @@ async function route(req, res) {
   const rawMe=bridge?(await store.users()).find(v=>v.admin):tok&&(await store.users()).find(v=>v.id===tok.uid);
   if (!enabledUser(rawMe)||(!bridge&&rawMe.admin&&(!tok.adminRevision||tok.adminRevision!==adminRevision(options.getHubAdminCredential?.())))) return send(res, 401, { error: 'Sesi habis atau akun dinonaktifkan' });
   const me=identity(rawMe);
+  if(options.auditEvent&&req.method!=='GET'&&req.method!=='OPTIONS')res.once('finish',()=>options.auditEvent(me.id,'pos/'+p.split('/')[2],req.method,res.statusCode));
 
   if(p==='/api/operations'){
     try{
@@ -614,8 +616,8 @@ async function businessReport(from,to) {
   const hm=hppDoc&&!hppDoc.demo?hppDoc.m||{}:{};
   const {costs}=await recipeMaster();
   const productsById=new Map(products.map(p=>[p.id,p]));
-  const ids=new Map(),shops=new Map(report.outlets.map(x=>[x.id,{id:x.id,nama:x.n,receipts:0,sales:0,po:0,refund:0}]));
-  const shop=id=>{if(!shops.has(id))shops.set(id,{id,nama:id||'Tidak diketahui',receipts:0,sales:0,po:0,refund:0});return shops.get(id)};
+  const ids=new Map(),shops=new Map(report.outlets.map(x=>[x.id,{id:x.id,nama:x.n,receipts:0,sales:0,po:0,refund:0,grossItems:0,estimatedCost:0,missingCostQty:0}]));
+  const shop=id=>{if(!shops.has(id))shops.set(id,{id,nama:id||'Tidak diketahui',receipts:0,sales:0,po:0,refund:0,grossItems:0,estimatedCost:0,missingCostQty:0});return shops.get(id)};
   for(const r of report.struk){const z=shop(r.out);z.receipts++;z.sales+=r.total}
   for(const r of report.poPays)shop(r.out).po+=r.a;
   for(const r of report.refunds)shop(r.out).refund+=r.refund;
@@ -624,12 +626,17 @@ async function businessReport(from,to) {
     const z=ids.get(item.id)||{id:item.id,nama:item.name||p?.name||item.id,qty:0,grossItems:0,estimatedCost:0,missingCostQty:0};
     const cost=Number(Object.hasOwn(item,'hpp')?item.hpp:Object.hasOwn(costs,item.id)?costs[item.id].cost:hm[item.id]??p?.cost);
     z.qty+=q;z.grossItems+=q*price;
-    if(Number.isFinite(cost)&&cost>0)z.estimatedCost+=q*cost;else z.missingCostQty+=q;
+    const branch=shop(h.out);branch.grossItems+=q*price;
+    if(Number.isFinite(cost)&&cost>0){z.estimatedCost+=q*cost;branch.estimatedCost+=q*cost;}else{z.missingCostQty+=q;branch.missingCostQty+=q;}
     ids.set(item.id,z);
   }
+  const losses=new Map();
+  for(const w of waste.filter(x=>!x.demo)){const k=w.pid||w.productId;if(!k)continue;const z=losses.get(k)||{id:k,name:w.name||productsById.get(k)?.name||k,wasteQty:0,wasteCost:0,returnQty:0,returnCost:0};z.wasteQty+=Number(w.qty)||0;z.wasteCost+=Number(w.val)||0;losses.set(k,z);}
+  for(const r of returns.filter(x=>x.status==='approved'&&!x.demo))for(const i of r.items||[]){const k=i.id;if(!k)continue;const z=losses.get(k)||{id:k,name:productsById.get(k)?.name||k,wasteQty:0,wasteCost:0,returnQty:0,returnCost:0};z.returnQty+=Number(i.qty)||0;if((r.items||[]).length===1)z.returnCost+=Number(r.loss)||0;else z.returnCostUnknown=true;losses.set(k,z);}
+
   const stocks=stockDocs.filter(x=>x.col==='stock').map(x=>({id:x.id,qty:Number(x.data.q)||0}));
   const sum=(a,f)=>a.reduce((n,x)=>n+(Number(f(x))||0),0);
-  return {receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
+  return {receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,losses:[...losses.values()].sort((a,b)=>b.wasteCost+b.returnCost-a.wasteCost-a.returnCost),wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
 }
 const ready=(async()=>{ await store.init(); await ensureOwner();if(STRICT&&!await store.get('cfg','main'))await store.apply([{col:'cfg',id:'main',data:{biz:"Erly's Cake & Bakery",outlets:[],tax:0,mode:'excl',round:true,footer:'Terima kasih!'}}]); })();
 return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople};
