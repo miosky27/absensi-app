@@ -593,7 +593,7 @@ function customerResults(q=''){
  const query=q.trim().toLowerCase(),digits=query.replace(/\D/g,'');
  const list=(S.customers||[]).filter(p=>!query||p.name.toLowerCase().includes(query)||(digits&&p.tel.replace(/\D/g,'').includes(digits)));
  const el=$('#cust_results');if(!el)return;
- el.innerHTML=list.slice(0,100).map(p=>`<button type="button" class="cust-result" data-a="custselect" data-v="${esc(p.id)}"><span><b>${esc(p.name)}</b><small>${esc(p.tel)}</small></span><span>${S.cart.cust?.id===p.id?'✓':'›'}</span></button>`).join('')||'<div class="note">Tidak ada pelanggan yang cocok. Master pelanggan dikelola di Pesanan & Invoice → Pelanggan.</div>';
+ el.innerHTML=list.slice(0,100).map(p=>`<button type="button" class="cust-result" data-a="custselect" data-v="${esc(p.id)}"><span><b>${esc(p.name)}</b><small>${esc(p.tel)}</small></span><span>${S.cart.cust?.id===p.id?'✓':'›'}</span></button>`).join('')||'<div class="note">Tidak ada pelanggan yang cocok. Master pelanggan dikelola di menu Pelanggan pada Manajemen.</div>';
  if(list.length>100)el.insertAdjacentHTML('beforeend','<div class="sm">Tampilkan 100 pelanggan pertama. Gunakan pencarian untuk mempersempit hasil.</div>');
 }
 function openCustomerPicker(){

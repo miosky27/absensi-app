@@ -551,6 +551,7 @@
           <button type="button" class="side-item" data-page="persediaan" data-pos-dependent hidden><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg><span>Persediaan</span></button>
           <button type="button" class="side-item" data-page="distribusi" data-pos-dependent hidden><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg><span>Distribusi</span></button>
           <button type="button" class="side-item" data-page="invoice"><svg class="ic" aria-hidden="true"><use href="#i-invoice"/></svg><span>Pesanan & Invoice</span><span class="side-badge" id="sideBadgeInv"></span></button>
+          <button type="button" class="side-item" data-page="pelanggan"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Pelanggan</span></button>
         </section>
         <section class="nav-group" aria-label="Keuangan"><h3>Keuangan</h3>
 
@@ -952,12 +953,16 @@
         </div>
         <div class="seg" id="invTabs">
           <div class="tab active" data-invtab="invoice">Invoice</div>
-          <div class="tab" data-invtab="pelanggan">Pelanggan</div>
+          
           <div class="tab" data-invtab="profil">Kop Invoice</div>
         </div>
-        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="invoice" hidden>Invoice &amp; pelanggan</button><button type="button" class="btn secondary" data-pos-open="pesanan" hidden>Nota & piutang POS</button><button type="button" class="btn secondary" data-pos-open="wa" hidden>Pesanan WhatsApp</button></div><div id="invBody"><div class="empty">Memuat…</div></div>
+        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="invoice" hidden>Invoice</button><button type="button" class="btn secondary" data-pos-open="pesanan" hidden>Nota & piutang POS</button><button type="button" class="btn secondary" data-pos-open="wa" hidden>Pesanan WhatsApp</button></div><div id="invBody"><div class="empty">Memuat…</div></div>
       </div>
 
+      <div id="page-pelanggan" class="page" style="display:none">
+        <div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Pelanggan</h2><div class="page-sub">Master pelanggan, riwayat belanja, piutang dan poin</div></div></div><div class="page-head-actions"><button class="btn" type="button" data-cust-act="add"><svg class="ic"><use href="#i-plus"/></svg>Tambah pelanggan</button></div></div>
+        <div id="customerBody"><div class="empty">Memuat…</div></div>
+      </div>
       <div id="page-hpp" class="page" style="display:none">
         <div class="page-head">
           <div class="title-wrap"><div><h2 class="page-title">HPP &amp; Resep</h2><div class="page-sub">Resep dan kalkulasi harga pokok dari master persediaan</div></div></div>
@@ -1721,7 +1726,7 @@ document.addEventListener('keydown',e=>{
   }
 });
 setNav(navMobile.matches?false:navDesktopOpen);
-const PAGES = ['produksi','persediaan','distribusi','dashboard','bisnis','keuangan','penjualan','invoice','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting'];
+const PAGES = ['produksi','persediaan','distribusi','dashboard','bisnis','keuangan','penjualan','invoice','pelanggan','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting'];
 function goPage(page) {
   if (!PAGES.includes(page)) return;
   document.querySelectorAll('.side-item[data-page]').forEach(t => {
@@ -1743,6 +1748,7 @@ function goPage(page) {
   if (page === 'keuangan') loadKeuangan();
   if (page === 'hpp') loadHpp();
   if (page === 'invoice') loadInvoice();
+  if (page === 'pelanggan') loadCustomers();
   if (page === 'penjualan') loadPenjualan();
   if(page==='bisnis') loadBusinessDashboard();
   if (page === 'dashboard' && typeof keuBadgeRefresh === 'function') keuBadgeRefresh();
@@ -4267,19 +4273,6 @@ INV_VIEW.invoice = () => {
     ${L.length ? L.map(row).join('') : `<tr><td colspan="6" class="muted">${D.invoice.length ? 'Tidak ada invoice untuk filter ini.' : 'Belum ada invoice. Klik "Buat invoice" untuk mulai.'}</td><td class="m-card muted">${D.invoice.length ? 'Tidak ada invoice untuk filter ini.' : 'Belum ada invoice. Klik "Buat invoice" untuk mulai.'}</td></tr>`}
     </tbody></table></div></div>`;
 };
-INV_VIEW.pelanggan = () => {
-  const D = INV.data;
-  const stat = (id) => { const L = D.invoice.filter((i) => i.pelangganId === id && i.status !== 'batal'); return { n: L.length, sisa: L.reduce((s, i) => s + i.sisa, 0), total: L.reduce((s, i) => s + i.total, 0) }; };
-  const list = D.pelanggan.slice().sort((a, b) => (a.aktif === false) - (b.aktif === false) || a.nama.localeCompare(b.nama));
-  return `<div class="card"><div class="card-head"><h3 class="card-title">Pelanggan</h3><button class="btn small" type="button" data-inv-act="pelanggan"><svg class="ic"><use href="#i-plus"/></svg>Tambah pelanggan</button></div>
-    <div class="table-wrap"><table class="rtable"><thead><tr><th>Nama</th><th>Jenis</th><th>Kontak</th><th class="num">Invoice</th><th class="num">Total belanja</th><th class="num">Sisa tagihan</th><th class="num">Aksi</th></tr></thead><tbody>
-    ${list.map((p) => { const s = stat(p.id); const kontak = [p.kontak, p.telp].filter(Boolean).join(' · '); return `<tr${p.aktif === false ? ' style="opacity:.55"' : ''}><td class="strong">${esc(p.nama)}</td><td>${p.jenis === 'korporat' ? 'Korporat / instansi' : 'Perorangan'}</td><td>${esc(kontak) || '-'}</td><td class="num">${s.n}</td><td class="num">${keuRp(s.total)}</td><td class="num${s.sisa ? ' keu-out' : ''}">${keuRp(s.sisa)}</td>
-      <td class="num"><button class="btn secondary small" type="button" data-inv-act="pelanggan" data-id="${esc(p.id)}">Ubah</button> <button class="btn secondary small" type="button" data-inv-act="pel-aktif" data-id="${esc(p.id)}" data-aktif="${p.aktif === false ? '1' : '0'}">${p.aktif === false ? 'Aktifkan' : 'Nonaktifkan'}</button></td>
-      <td class="m-card"><div class="rcard"><div class="rcard-top"><span class="strong">${esc(p.nama)}</span><div class="rcard-right"><div class="t${s.sisa ? ' keu-out' : ''}">${s.sisa ? 'Sisa ' + keuRp(s.sisa) : keuRp(s.total)}</div></div></div>
-        <div class="rcard-line">${p.jenis === 'korporat' ? 'Korporat' : 'Perorangan'}${kontak ? ' · ' + esc(kontak) : ''} · ${s.n} invoice${p.aktif === false ? ' · nonaktif' : ''}</div>
-        <div class="rcard-actions"><button class="btn secondary" type="button" data-inv-act="pelanggan" data-id="${esc(p.id)}">Ubah</button><button class="btn secondary" type="button" data-inv-act="pel-aktif" data-id="${esc(p.id)}" data-aktif="${p.aktif === false ? '1' : '0'}">${p.aktif === false ? 'Aktifkan' : 'Nonaktifkan'}</button></div></div></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Belum ada pelanggan.</td><td class="m-card muted">Belum ada pelanggan.</td></tr>'}
-    </tbody></table></div></div>`;
-};
 // ---- Tanda tangan invoice / kwitansi ----
 // Satu blok: nama, tanda tangan tersimpan (kalau ada), kotak coret (canvas 600x200), dan tombol.
 function invTtdBlok(jenis, judul, fieldNama) {
@@ -4411,16 +4404,6 @@ function invPelangganFields(p, pre) {
     <div class="toolbar"><div class="field"><label for="${pre}Jenis">Jenis</label><select id="${pre}Jenis"><option value="perorangan">Perorangan</option><option value="korporat"${p.jenis === 'korporat' ? ' selected' : ''}>Korporat / instansi</option></select></div>
     <div class="field"><label for="${pre}Telp">No. HP / WhatsApp</label><input id="${pre}Telp" inputmode="tel" value="${esc(p.telp || '')}" placeholder="08xx"></div></div>`;
 }
-function invFormPelanggan(id) {
-  const p = id ? INV.data.pelanggan.find((x) => x.id === id) : null;
-  hubOpen(id ? 'Ubah pelanggan' : 'Tambah pelanggan', `${invPelangganFields(p, 'invC')}
-    <div class="toolbar"><div class="field"><label for="invCKontak">Nama kontak (untuk korporat)</label><input id="invCKontak" value="${esc((p && p.kontak) || '')}" placeholder="Contoh: Bu Sinta (HRD)"></div><div class="field"><label for="invCEmail">Email</label><input id="invCEmail" value="${esc((p && p.email) || '')}" placeholder="opsional"></div></div>
-    <div class="field"><label for="invCAlamat">Alamat</label><textarea id="invCAlamat" rows="2">${esc((p && p.alamat) || '')}</textarea></div>
-    <div class="field"><label for="invCCatatan">Catatan</label><input id="invCCatatan" value="${esc((p && p.catatan) || '')}" placeholder="Contoh: selalu minta faktur"></div>`, 'Simpan', async () => {
-    await hubApi('/api/invoice/pelanggan', { method: 'POST', body: { id: id || undefined, nama: hubVal('invCNama'), jenis: hubVal('invCJenis'), telp: hubVal('invCTelp'), kontak: hubVal('invCKontak'), email: hubVal('invCEmail'), alamat: hubVal('invCAlamat'), catatan: hubVal('invCCatatan') } });
-  }, loadInvoice);
-}
-
 // ---- Form invoice ----
 let invProdukNama = null;
 async function invMuatProduk() {
@@ -4466,10 +4449,10 @@ async function invFormInvoice(id) {
   hubOpen(v ? 'Ubah invoice ' + v.nomor : 'Buat invoice', `
     <datalist id="invProdukList">${nama.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist><datalist id="invSatuanList">${['Kotak', 'Pcs', 'Loyang', 'Paket', 'Porsi', 'Tumpeng', 'Box', 'Lusin'].map((n) => `<option value="${n}"></option>`).join('')}</datalist>
     <div class="toolbar">
-      <div class="field" style="flex:2 1 240px"><label for="invFPel">Pelanggan</label><select id="invFPel"><option value="">Pilih pelanggan…</option>${pelAktif.map((p) => `<option value="${esc(p.id)}"${v && v.pelangganId === p.id ? ' selected' : ''}>${esc(p.nama)}</option>`).join('')}<option value="__baru">+ Pelanggan baru…</option></select></div>
+      <div class="field" style="flex:2 1 240px"><label for="invFPel">Pelanggan</label><select id="invFPel"><option value="">Pilih pelanggan…</option>${pelAktif.map((p) => `<option value="${esc(p.id)}"${v && v.pelangganId === p.id ? ' selected' : ''}>${esc(p.nama)}</option>`).join('')}</select></div>
       <div class="field"><label for="invFJenis">Jenis pelanggan</label><select id="invFJenis"><option value="pre-order">Pelanggan umum</option><option value="korporat"${v && v.jenis === 'korporat' ? ' selected' : ''}>Perusahaan / instansi</option></select></div>
     </div>
-    <div id="invFPelBaru" style="display:none" class="card flat-m">${invPelangganFields(null, 'invN')}</div>
+    <p class="hint">Pelanggan baru ditambahkan melalui menu Pelanggan.</p>
     <div class="field"><label for="invFPerihal">Perihal / kegiatan</label><input id="invFPerihal" value="${esc(v ? v.perihal || '' : '')}" placeholder="Contoh: Site Visit HMTM UP"></div>
     <div class="toolbar">
       <div class="field"><label for="invFTgl">Tanggal invoice</label><input type="date" id="invFTgl" value="${esc(v ? v.tanggal : today)}"></div>
@@ -4490,12 +4473,6 @@ async function invFormInvoice(id) {
     <div class="inv-tot" id="invFTotal"></div>
     <div class="field" style="margin-top:10px"><label for="invFCatatan">Catatan untuk pelanggan</label><textarea id="invFCatatan" rows="2" placeholder="Contoh: tulisan di kue, warna dekorasi, DP minimal 50%">${esc(v ? v.catatan : '')}</textarea></div>`, v ? 'Simpan perubahan' : 'Buat invoice', async () => {
     let pelangganId = hubVal('invFPel');
-    if (pelangganId === '__baru') {
-      const r = await hubApi('/api/invoice/pelanggan', { method: 'POST', body: { nama: hubVal('invNNama'), jenis: hubVal('invNJenis'), telp: hubVal('invNTelp') } });
-      pelangganId = r.pelanggan.id;
-      document.getElementById('invFPel').insertAdjacentHTML('afterbegin', `<option value="${esc(pelangganId)}" selected>${esc(r.pelanggan.nama)}</option>`);
-      document.getElementById('invFPel').value = pelangganId; document.getElementById('invFPelBaru').style.display = 'none';
-    }
     const body = {
       id: v ? v.id : undefined, pelangganId, jenis: hubVal('invFJenis'), perihal: hubVal('invFPerihal'), tanggal: hubVal('invFTgl'), jatuhTempo: hubVal('invFTempo'), pajak: invFormPajak(),
       tanggalAcara: hubVal('invFAcara'), jamAcara: hubVal('invFJam'), pengiriman: hubVal('invFKirim'), alamatKirim: hubVal('invFAlamat'),
@@ -4510,7 +4487,7 @@ async function invFormInvoice(id) {
   keuFmtInput(document.getElementById('invFDiskon')); keuFmtInput(document.getElementById('invFOngkir'));
   document.getElementById('invFDiskon').addEventListener('input', invTotalRender);
   document.getElementById('invFOngkir').addEventListener('input', invTotalRender);
-  document.getElementById('invFPel').addEventListener('change', (e) => { document.getElementById('invFPelBaru').style.display = e.target.value === '__baru' ? '' : 'none'; if (e.target.value === '__baru') document.getElementById('invNNama').focus(); });
+
   document.getElementById('invFKirim').addEventListener('change', (e) => { document.getElementById('invFAlamatWrap').style.display = e.target.value === 'antar' ? '' : 'none'; });
   document.getElementById('invAddItem').addEventListener('click', () => { const last = invForm.items[invForm.items.length - 1] || {}; invForm.items.push({ tanggal: last.tanggal || '', nama: '', qty: last.qty || '', satuan: last.satuan || '', harga: '' }); invItemsRender(); const els = document.querySelectorAll('.inv-i-nama'); els[els.length - 1].focus(); });
 }
@@ -4735,8 +4712,6 @@ async function invHandleAct(act) {
   if (a === 'wa') { const i = INV.data.invoice.find((x) => x.id === id); return window.open(`https://wa.me/${invWaNomor(invPel(i.pelangganId).telp)}?text=${encodeURIComponent(invTeksWa(i))}`, '_blank'); }
   if (a === 'batal') return invFormAlasan('Batalkan invoice', 'Invoice yang dibatalkan tidak bisa diubah atau dibayar lagi.', `/api/invoice/${encodeURIComponent(id)}/batal`, loadInvoice);
   if (a === 'batal-bayar') return invFormAlasan('Batalkan pembayaran', 'Transaksi pemasukan di Keuangan untuk pembayaran ini juga ikut dibatalkan, dan sisa tagihan naik lagi.', `/api/invoice/${encodeURIComponent(id)}/bayar/${encodeURIComponent(act.dataset.pay)}/batal`, async () => { await loadInvoice(); invDetail(id); });
-  if (a === 'pelanggan') return invFormPelanggan(id);
-  if (a === 'pel-aktif') { try { await hubApi(`/api/invoice/pelanggan/${encodeURIComponent(id)}/aktif`, { method: 'POST', body: { aktif: act.dataset.aktif === '1' } }); await loadInvoice(); } catch (err) { alert(err.message); } return; }
   if (a === 'profil-simpan') {
     const msg = document.getElementById('invPMsg');
     try { await hubApi('/api/invoice/profil', { method: 'POST', body: { nama: hubVal('invPNama'), alamat: hubVal('invPAlamat'), kota: hubVal('invPKota'), telp: hubVal('invPTelp'), email: hubVal('invPEmail'), bank: hubVal('invPBank'), noRek: hubVal('invPNoRek'), atasNama: hubVal('invPAtas'), catatanBayar: hubVal('invPCatBayar'), penandatangan: hubVal('invPTtd'), penandatanganKw: hubVal('invPTtdKw'), catatan: hubVal('invPCatatan'), nomorTerakhir: keuNum(hubVal('invPNomor')) } }); await loadInvoice(); const m = document.getElementById('invPMsg'); if (m) m.textContent = 'Tersimpan.'; } catch (err) { msg.textContent = err.message; }
@@ -4851,6 +4826,7 @@ function invBadgeRefresh() { if (!token) return; hubApi('/api/invoice').then((d)
 invBadgeRefresh();
 </script>
 <script src="/business.js"></script>
+<script src="/customers.js"></script>
 <script src="/hub-operations.js"></script>
 <script src="/security-ui.js"></script>
 </body>

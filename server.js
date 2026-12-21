@@ -3430,6 +3430,30 @@ function reasonLabelAbsen(reason) {
       return sendJSON(res, 404, { error: 'Not found' });
     }
 
+    // ---- Master pelanggan: one canonical store shared with invoices and POS ----
+    if(pathName==='/api/customers'||pathName.startsWith('/api/customers/')){
+      if(!checkAdmin(req,config))return sendJSON(res,401,{error:'Unauthorized'});
+      try{
+        if(req.method==='GET'){
+          const detail=pathName.match(/^\/api\/customers\/([\w-]+)$/);
+          if(pathName!=='/api/customers'&&!detail)return sendJSON(res,404,{error:'Pelanggan tidak ditemukan'});
+          const d=readJSON(INVOICE_FILE),k=readJSON(KEUANGAN_FILE);
+          const pos=embeddedPos?await embeddedPos.customerPurchases():null;
+          const r=require('./lib/customers').customerReport(d,k,pos,dateKeyJakarta(new Date().toISOString()));
+          const {customers,...meta}=r;
+          if(detail){const item=customers.find(x=>x.customer.id===detail[1]);return item?sendJSON(res,200,{...meta,...item}):sendJSON(res,404,{error:'Pelanggan tidak ditemukan'})}
+          return sendJSON(res,200,{...meta,customers:customers.map(({customer,summary})=>({customer,summary}))});
+        }
+        if(req.method==='POST'){
+          const body=JSON.parse((await readBody(req,128*1024)).toString('utf8')||'{}'),d=readJSON(INVOICE_FILE);
+          if(pathName==='/api/customers'){const p=invoice.simpanPelanggan(d,body);writeJSON(INVOICE_FILE,d);return sendJSON(res,200,{ok:true,pelanggan:p})}
+          const m=pathName.match(/^\/api\/customers\/([\w-]+)\/aktif$/);
+          if(m){invoice.setAktifPelanggan(d,m[1],!!body.aktif);writeJSON(INVOICE_FILE,d);return sendJSON(res,200,{ok:true})}
+        }
+        return sendJSON(res,405,{error:'Method not allowed'});
+      }catch(e){return sendJSON(res,e.status||500,{error:e.status?e.message:'Master pelanggan tidak dapat dimuat'})}
+    }
+
     // ---- Invoice & pelanggan (lib/invoice.js). Pembayaran langsung jadi transaksi Keuangan. ----
     if (pathName.startsWith('/api/invoice')) {
       if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });

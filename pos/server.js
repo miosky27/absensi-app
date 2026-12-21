@@ -686,5 +686,10 @@ async function businessReport(from,to) {
   return {receivables,receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,losses:[...losses.values()].sort((a,b)=>b.wasteCost+b.returnCost-a.wasteCost-a.returnCost),wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
 }
 const ready=(async()=>{ await store.init(); await ensureOwner();if(STRICT&&!await store.get('cfg','main'))await store.apply([{col:'cfg',id:'main',data:{biz:"Erly's Cake & Bakery",outlets:[],tax:0,mode:'excl',round:true,footer:'Terima kasih!'}}]); })();
-return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople};
+async function customerPurchases(){
+ await ready;
+ const [history,orders,returns,cfg]=await Promise.all([store.list('history'),store.list('orders'),store.list('returns'),store.get('cfg','main')]);
+ return {history,orders,returns,outlets:cfg?.outlets||[]};
+}
+return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople,customerPurchases};
 };

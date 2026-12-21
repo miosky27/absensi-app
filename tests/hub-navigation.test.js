@@ -66,3 +66,10 @@ test('Cart offers searchable customer master before payment, carries selected ID
  assert.match(pos,/P\.credit\|\|P\.custId/);
  assert.match(pos,/D\.customerId\?\{id:D\.customerId\}/);
 });
+
+test('Customer master has its own navigation and no duplicate manager inside invoices',()=>{
+ const html=read('public/admin.html'),ui=read('public/customers.js');
+ assert.match(html,/data-page="pelanggan"/);assert.match(html,/id="page-pelanggan"/);
+ assert.doesNotMatch(html,/data-invtab="pelanggan"|INV_VIEW\.pelanggan|invFPelBaru/);
+ assert.match(ui,/\/api\/customers/);assert.match(ui,/Riwayat belanja/);assert.match(ui,/Poin belanja/);
+});
