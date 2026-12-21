@@ -252,8 +252,14 @@ function scoped(me,col,id,data,products){
  return false;
 }
 // Customer master stays in Hub invoices; cashiers receive only point-of-sale contact fields.
+const loyalty=require('../lib/customers');
 const CUSTOMER_ROLES=new Set(['Owner','SPV','Kasir']);
 const posCustomers=()=> (options.getHubCustomers?.()||[]).filter(p=>p.aktif!==false).map(p=>({id:p.id,name:p.nama,tel:p.telp||'',addr:p.alamat||''})).sort((a,b)=>a.name.localeCompare(b.name,'id'));
+async function loyaltyBalances(){
+ const l=options.getHubCustomerLedger?.();if(!l)throw err('Master pelanggan tidak tersedia',409);
+ const r=loyalty.customerReport(l.data,l.finance,await customerPurchases(),new Date().toISOString().slice(0,10));
+ return new Map(r.customers.map(x=>[x.customer.id,{points:x.summary.points,active:x.customer.aktif!==false}]));
+}
 const PAYMENT_METHODS=new Set(['cash','qris','transfer','ewallet','card']);
 const validDue=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const sumPays=d=>(d.pays||[]).reduce((n,p)=>n+p.a,0);
@@ -266,7 +272,7 @@ function validatePayments(d,total,old,dated=false){
 }
 async function validatePush(me,ops){
  const products=await store.list('products'),cfg=await store.get('cfg','main')||{};
- const expected=new Map(),deltas=new Map();
+ const expected=new Map(),deltas=new Map();let balances;const redeemed=new Map();
  const debit=(out,item)=>{if(!item||typeof item.id!=='string'||!Number.isSafeInteger(item.qty)||item.qty<=0)throw err('Jumlah item transaksi tidak valid');const k=out+':'+item.id;expected.set(k,(expected.get(k)||0)-item.qty)};
  const knownOut=id=>(cfg.outlets||[]).some(o=>o.id===id&&o.hubLocation);
  for(const o of ops){
@@ -290,6 +296,17 @@ async function validatePush(me,ops){
       if(!CUSTOMER_ROLES.has(me.role))throw err('Akses pelanggan ditolak',403);
       if(typeof d.cust.id!=='string'||!(options.getHubCustomers?.()||[]).some(p=>p.id===d.cust.id))throw err('Pelanggan master tidak ditemukan',409);
       if(typeof d.cust.name!=='string'||!d.cust.name.trim())throw err('Nama pelanggan wajib diisi');
+    }
+    if(!old&&['history','orders'].includes(o.col)){
+      const t=o.col==='history'?d:d.t,n=loyalty.validateRedemption(t,d.items,products,cfg);
+      if(n){
+        if(!CUSTOMER_ROLES.has(me.role)||!d.cust?.id)throw err('Pilih pelanggan master untuk menukar poin',403);
+        if(o.col==='orders'&&d.disc)throw err('Poin tidak boleh digabung dengan diskon atau promo',409);
+        balances=balances||await loyaltyBalances();
+        const b=balances.get(d.cust.id),used=redeemed.get(d.cust.id)||0;
+        if(!b?.active||n+used>b.points)throw err('Saldo poin tidak cukup atau pelanggan tidak aktif',409);
+        redeemed.set(d.cust.id,used+n);
+      }
     }
     if(o.col==='history'){
       if(!Array.isArray(d.items)||!d.items.length)throw err('Nota tidak valid');
@@ -452,6 +469,13 @@ async function route(req, res) {
       if(req.method==='POST')return send(res,200,await inventory.apply(me,json(await readBody(req))));
       return send(res,405,{error:'Method not allowed'});
     }catch(e){return send(res,e.status||500,{error:e.status?e.message:'Operasi tidak dapat diproses'});}
+  }
+  if(p==='/api/loyalty'&&req.method==='GET'){
+    if(!STRICT||!CUSTOMER_ROLES.has(me.role))return send(res,403,{error:'Akses poin ditolak'});
+    try{const id=u.searchParams.get('customerId'),b=(await loyaltyBalances()).get(id);
+      if(!b?.active)return send(res,404,{error:'Pelanggan tidak aktif atau tidak ditemukan'});
+      return send(res,200,{points:b.points,value:loyalty.REDEEM_VALUE,minimum:loyalty.MIN_REDEEM});
+    }catch(e){return send(res,e.status||500,{error:e.status?e.message:'Saldo poin tidak dapat dimuat'})}
   }
   if (p === '/api/me') return send(res, 200, pub(me));
   if (p === '/api/me/password' && req.method === 'POST') {

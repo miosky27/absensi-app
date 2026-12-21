@@ -330,3 +330,31 @@ test('Delegated management is read-only and isolated; owner can disable and pers
  assert.equal((await call('POST','/api/business/target',target,hub)).status,200);
  const r=await call('GET','/api/business?from='+target.from+'&to='+target.to,undefined,hub);assert.equal(r.body.target,target.amount);assert.ok(r.body.dataQuality);
 });
+
+test('Loyalty redemption is atomic across concurrent checkouts and cannot be stacked with promotions',async t=>{
+ const {call}=await start(t,true,'sqlite',dir=>fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify({adminEmail:'test@example.invalid',adminPassword:'test-only-hub-pass',locations:[{name:'Outlet Uji',shifts:[]}],employees:[]})));
+ const hub=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
+ const out=(await call('POST','/api/business/people',{action:'outlet',location:'Outlet Uji'},hub)).body.outlets[0].id;
+ const c=(await call('POST','/api/customers',{nama:'Loyalty Uji'},hub)).body.pelanggan,cust={id:c.id,name:c.nama};
+ const p={id:'loyalty-product',name:'Produk uji',price:10000000,cat:'roti',k:'RT',active:true,po:false,src:'sendiri'};
+ const push=(id,ops)=>call('POST','/pos/api/push',{batchId:'loyalty-test-'+id,ops},hub);
+ assert.equal((await push('master',[{col:'products',id:p.id,data:p}])).status,200);
+ assert.equal((await call('POST','/pos/api/operations',{id:'loyalty-count-test',action:'outlet-count',outlet:out,productId:p.id,qty:5,expected:0,note:'test only'},hub)).status,200);
+ const make=(id,price,extras={})=>({id,no:'#'+id,out,cust,at:Date.now(),items:[{id:p.id,name:p.name,price,qty:1}],sub:price,disc:0,pdisc:0,promos:[],tax:0,rounding:0,total:price,pays:[{m:'cash',a:price}],...extras});
+ const sale=(id,h)=>push(id,[{col:'history',id:h.id,data:h},{col:'stock',id:out+':'+p.id,delta:-1}]);
+ assert.equal((await sale('earn',make('earn',p.price))).status,200);
+ const balance=async()=> (await call('GET','/pos/api/loyalty?customerId='+c.id,undefined,hub)).body;
+ assert.equal((await balance()).points,1000);
+ assert.equal((await push('price',[{col:'products',id:p.id,data:{...p,price:20000}}])).status,200);
+ const extras={pointUsed:1000,pointDiscount:10000,disc:10000,total:10000,pays:[{m:'cash',a:10000}]};
+ assert.equal((await sale('stack',make('stack',20000,{...extras,pdisc:1000,promos:[{amt:1000}]}))).status,409);
+ const a=make('a',20000,extras),b=make('b',20000,extras);
+ const result=await Promise.all([sale('redeem-a',a),sale('redeem-b',b)]);
+ assert.deepEqual(result.map(x=>x.status).sort(),[200,409]);
+ const won=result[0].status===200?a:b,which=result[0].status===200?'redeem-a':'redeem-b';
+ assert.equal((await sale(which,won)).body.replayed,true);
+ assert.equal((await balance()).points,1);
+ const profile=(await call('GET','/api/customers/'+c.id,undefined,hub)).body;
+ assert.equal(profile.summary.pointsUsed,1000);assert.equal(profile.summary.pointsEarned,1001);
+ assert.equal(profile.history.length,2);
+});
