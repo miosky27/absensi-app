@@ -108,6 +108,7 @@ function createOperations({store,options,serialize,recipeMaster}){
    }else if(b.action==='dispatch'){
     validKitchen(me,b.kitchen);const p=product(b.productId,b.kitchen),q=qtyInt(b.qty);
     const outlet=(cfg.outlets||[]).find(x=>x.id===b.outlet&&x.hubLocation);
+    if(p.po)throw err('Produk pesanan saja tidak termasuk pengiriman stok retail.');
     if(!outlet)throw err('Hubungkan outlet ke lokasi Hub terlebih dahulu.');
     change(state.finished,key(b.kitchen,p.id),-q);
     state.shipments.push({id:b.id,kitchen:b.kitchen,outlet:outlet.id,outletName:outlet.n,productId:p.id,name:p.name,qty:q,status:'sent',at:e.at,by:me.name});

@@ -104,9 +104,32 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  const cook=(await call('POST','/pos/api/login',{phone:'081200000012',password:'test-kitchen-password'})).body.token;
  assert.ok(cashier&&cook);
  assert.equal((await call('GET',people,undefined,cashier)).status,401);
+ const customer=(await call('POST','/api/customers',{nama:'Pelanggan Uji',telp:'081200000099',alamat:'Alamat uji',email:'private@example.invalid',catatan:'Catatan internal'},hub)).body.pelanggan;
+ assert.equal((await call('GET','/api/customers',undefined,cashier)).status,401);
+ assert.equal((await call('GET','/api/customers')).status,401);
+ assert.equal((await call('GET','/api/invoice',undefined,hub)).body.pelanggan[0].id,customer.id);
+ const list=(await call('GET','/api/customers',undefined,hub)).body;assert.equal(list.customers[0].customer.id,customer.id);assert.equal(list.customers[0].summary.points,0);
+ const customerList=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body.customers;
+ assert.deepEqual(customerList,[{id:customer.id,name:'Pelanggan Uji',tel:'081200000099',addr:'Alamat uji'}]);
+ assert.equal((await call('GET','/pos/api/pull?since=0',undefined,cook)).body.customers,undefined);
+ const cust={id:customer.id,name:customer.nama,tel:customer.telp};
  const flour=(await call('POST','/api/hpp/bahan',{nama:'Tepung uji',satuan:'gram',harga:10},hub)).body.bahan;
  const r=(await call('POST','/api/hpp/produk',{nama:'Kue uji',porsiHasil:10,resep:[{bahanId:flour.id,jumlah:100}]},hub)).body.produk;
- const sku=(await call('POST',recipe,{action:'create',recipeId:r.id,price:2000,category:'basah',kitchen:'KB'},hub)).body.links[0].productId;
+ // The inventory product editor writes to the POS catalog, not a second master.
+ const sku='p-inventory-test',master={id:sku,name:'Kue uji',price:2000,cat:'basah',k:'KB',active:true,po:false,src:'sendiri'};
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-master-create',ops:[{col:'products',id:sku,data:master}]},cashier)).status,403);
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-master-create',ops:[{col:'products',id:sku,data:master}]},hub)).status,200);
+ assert.equal((await call('POST',recipe,{productId:sku,recipeId:r.id},hub)).status,200);
+ const catalog=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ assert.equal(catalog.changes.find(c=>c.col==='products'&&c.id===sku).data.name,master.name);
+ const updated={...master,name:'Kue uji baru'};
+ assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-master-edit',ops:[{col:'products',id:sku,data:updated}]},hub)).status,200);
+ const updatedCatalog=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ const inventory=(await call('GET',operation,undefined,hub)).body;
+ assert.equal(updatedCatalog.changes.find(c=>c.col==='products'&&c.id===sku).data.name,updated.name);
+ assert.equal(inventory.products.find(p=>p.id===sku).name,updated.name);
+ assert.equal(inventory.products.find(p=>p.id===sku).recipeId,r.id);
+ assert.equal(inventory.outletProducts.find(p=>p.id===sku).name,updated.name);
  const op=(id,action,fields,token)=>call('POST',operation,{id:'synthetic-'+id,action,...fields},token);
  assert.equal((await op('raw-other','raw-in',{kitchen:'RT',materialId:flour.id,qty:100,note:'test'},cook)).status,403);
  assert.equal((await op('raw-cashier','raw-in',{kitchen:'KB',materialId:flour.id,qty:100,note:'test'},cashier)).status,403);
@@ -127,11 +150,12 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal(pull.body.strict,true);assert.equal(pull.body.changes.find(c=>c.col==='stock'&&c.id===outlet+':'+sku).data.q,7);
  assert.ok(!pull.body.changes.some(c=>c.col==='hubInventory'));
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-wrong-out',ops:[{col:'stock',id:other+':'+sku,delta:-1}]},cashier)).status,403);
- const at=Date.parse('2026-12-20T12:00:00+07:00'),body={batchId:'synthetic-sale-01',ops:[{col:'history',id:'h-test',data:{id:'h-test',no:'#1',at,out:outlet,total:4000,items:[{id:sku,name:'Kue uji',qty:2,price:2000,hpp:100}],pays:[{m:'cash',a:4000}]}},{col:'stock',id:outlet+':'+sku,delta:-2}]};
+ const at=Date.parse('2026-12-20T12:00:00+07:00'),body={batchId:'synthetic-sale-01',ops:[{col:'history',id:'h-test',data:{id:'h-test',no:'#1',at,out:outlet,total:4000,cust,items:[{id:sku,name:'Kue uji',qty:2,price:2000,hpp:100}],pays:[{m:'cash',a:4000}]}},{col:'stock',id:outlet+':'+sku,delta:-2}]};
  assert.equal((await call('POST','/pos/api/push',body,cashier)).status,200);
  assert.equal((await call('POST','/pos/api/push',body,cashier)).body.replayed,true);
  assert.equal((await call('POST','/pos/api/push',{...body,ops:[{col:'stock',id:outlet+':'+sku,delta:-1}]},cashier)).status,409);
  const p2=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ assert.deepEqual(p2.changes.find(c=>c.col==='history'&&c.id==='h-test').data.cust,cust);
  assert.equal(p2.changes.find(c=>c.col==='stock'&&c.id===outlet+':'+sku).data.q,5);
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-negative',ops:[{col:'stock',id:outlet+':'+sku,delta:-20}]},cashier)).status,409);
  assert.equal((await op('plan-test01','plan',{kitchen:'KB',productId:sku,qty:20},cook)).status,200);
@@ -159,7 +183,7 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal((await op('raw-count-stale','raw-count',{kitchen:'KB',materialId:flour.id,qty:0,expected:188,note:'stale'},hub)).status,409);
 
  // PO production consumes the recipe but is reserved to the order, not retail stock.
- const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],t:{total:8000},pays:[],cust:{name:'Pelanggan Uji'},pick:{d:'2026-12-21',t:'11:00'}};
+ const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],t:{total:8000},pays:[],cust,pick:{d:'2026-12-21',t:'11:00'}};
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-01',ops:[{col:'orders',id:order.id,data:order}]},cashier)).status,200);
  assert.equal((await op('po-prod-001','produce-order',{kitchen:'KB',productId:sku,qty:4,orderId:order.id},cook)).status,200);
  const poData=(await call('GET',operation,undefined,cook)).body;
@@ -188,11 +212,23 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.ok(fs.existsSync(path.join(s.dir,'erlys-hub.sqlite')));
  assert.ok(!fs.existsSync(path.join(s.dir,'pos-data.json')));
  // Credit sale and installments: no imaginary cash, no second stock debit.
- const txAt=Date.now()-3600000, credit={id:'credit-test',no:'#9876',out:outlet,at:txAt,total:2000,credit:true,cust:{name:'Uji piutang'},dueDate:'2026-12-31',items:[{id:sku,qty:1,price:2000}],pays:[]};
+ const txAt=Date.now()-3600000, credit={id:'credit-test',no:'#9876',out:outlet,at:txAt,total:2000,credit:true,cust,dueDate:'2026-12-31',items:[{id:sku,qty:1,price:2000}],pays:[]};
  const push=(batchId,ops,token=cashier)=>call('POST','/pos/api/push',{batchId,ops},token);
  const create=[{col:'history',id:credit.id,data:credit},{col:'stock',id:outlet+':'+sku,delta:-1}];
+ assert.equal((await push('synthetic-credit-invalidmaster',[{col:'history',id:credit.id,data:{...credit,cust:{...cust,id:'bogus-id'}}},create[1]])).status,409);
+
  assert.equal((await push('synthetic-credit-01',create)).status,200);
  assert.equal((await push('synthetic-credit-01',create)).body.replayed,true);
+ assert.equal((await call('POST','/api/invoice/pelanggan/'+customer.id+'/aktif',{aktif:false},hub)).status,200);
+ const afterDeactivate=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ assert.deepEqual(afterDeactivate.customers,[]);
+ assert.deepEqual(afterDeactivate.changes.find(c=>c.col==='history'&&c.id===credit.id).data.cust,cust);
+ assert.deepEqual(afterDeactivate.changes.find(c=>c.col==='orders'&&c.id===order.id).data.cust,cust);
+ const profile=(await call('GET','/api/customers/'+customer.id,undefined,hub)).body;
+ assert.equal(profile.customer.aktif,false);assert.equal(profile.history.length,3);
+ assert.equal(profile.summary.paid,5000);assert.equal(profile.summary.due,9000);assert.equal(profile.summary.points,0);
+
+
  const pay1={id:'c-pay-1',at:Date.now(),m:'cash',a:500};
  const paid={...credit,pays:[pay1]};
  assert.equal((await push('synthetic-credit-02',[{col:'history',id:credit.id,data:paid}])).status,200);
@@ -293,4 +329,32 @@ test('Delegated management is read-only and isolated; owner can disable and pers
  assert.equal((await call('POST','/api/business/target',target,token)).status,401);
  assert.equal((await call('POST','/api/business/target',target,hub)).status,200);
  const r=await call('GET','/api/business?from='+target.from+'&to='+target.to,undefined,hub);assert.equal(r.body.target,target.amount);assert.ok(r.body.dataQuality);
+});
+
+test('Loyalty redemption is atomic across concurrent checkouts and cannot be stacked with promotions',async t=>{
+ const {call}=await start(t,true,'sqlite',dir=>fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify({adminEmail:'test@example.invalid',adminPassword:'test-only-hub-pass',locations:[{name:'Outlet Uji',shifts:[]}],employees:[]})));
+ const hub=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
+ const out=(await call('POST','/api/business/people',{action:'outlet',location:'Outlet Uji'},hub)).body.outlets[0].id;
+ const c=(await call('POST','/api/customers',{nama:'Loyalty Uji'},hub)).body.pelanggan,cust={id:c.id,name:c.nama};
+ const p={id:'loyalty-product',name:'Produk uji',price:10000000,cat:'roti',k:'RT',active:true,po:false,src:'sendiri'};
+ const push=(id,ops)=>call('POST','/pos/api/push',{batchId:'loyalty-test-'+id,ops},hub);
+ assert.equal((await push('master',[{col:'products',id:p.id,data:p}])).status,200);
+ assert.equal((await call('POST','/pos/api/operations',{id:'loyalty-count-test',action:'outlet-count',outlet:out,productId:p.id,qty:5,expected:0,note:'test only'},hub)).status,200);
+ const make=(id,price,extras={})=>({id,no:'#'+id,out,cust,at:Date.now(),items:[{id:p.id,name:p.name,price,qty:1}],sub:price,disc:0,pdisc:0,promos:[],tax:0,rounding:0,total:price,pays:[{m:'cash',a:price}],...extras});
+ const sale=(id,h)=>push(id,[{col:'history',id:h.id,data:h},{col:'stock',id:out+':'+p.id,delta:-1}]);
+ assert.equal((await sale('earn',make('earn',p.price))).status,200);
+ const balance=async()=> (await call('GET','/pos/api/loyalty?customerId='+c.id,undefined,hub)).body;
+ assert.equal((await balance()).points,1000);
+ assert.equal((await push('price',[{col:'products',id:p.id,data:{...p,price:20000}}])).status,200);
+ const extras={pointUsed:1000,pointDiscount:10000,disc:10000,total:10000,pays:[{m:'cash',a:10000}]};
+ assert.equal((await sale('stack',make('stack',20000,{...extras,pdisc:1000,promos:[{amt:1000}]}))).status,409);
+ const a=make('a',20000,extras),b=make('b',20000,extras);
+ const result=await Promise.all([sale('redeem-a',a),sale('redeem-b',b)]);
+ assert.deepEqual(result.map(x=>x.status).sort(),[200,409]);
+ const won=result[0].status===200?a:b,which=result[0].status===200?'redeem-a':'redeem-b';
+ assert.equal((await sale(which,won)).body.replayed,true);
+ assert.equal((await balance()).points,1);
+ const profile=(await call('GET','/api/customers/'+c.id,undefined,hub)).body;
+ assert.equal(profile.summary.pointsUsed,1000);assert.equal(profile.summary.pointsEarned,1001);
+ assert.equal(profile.history.length,2);
 });

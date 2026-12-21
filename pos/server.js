@@ -251,6 +251,15 @@ function scoped(me,col,id,data,products){
  }
  return false;
 }
+// Customer master stays in Hub invoices; cashiers receive only point-of-sale contact fields.
+const loyalty=require('../lib/customers');
+const CUSTOMER_ROLES=new Set(['Owner','SPV','Kasir']);
+const posCustomers=()=> (options.getHubCustomers?.()||[]).filter(p=>p.aktif!==false).map(p=>({id:p.id,name:p.nama,tel:p.telp||'',addr:p.alamat||''})).sort((a,b)=>a.name.localeCompare(b.name,'id'));
+async function loyaltyBalances(){
+ const l=options.getHubCustomerLedger?.();if(!l)throw err('Master pelanggan tidak tersedia',409);
+ const r=loyalty.customerReport(l.data,l.finance,await customerPurchases(),new Date().toISOString().slice(0,10));
+ return new Map(r.customers.map(x=>[x.customer.id,{points:x.summary.points,active:x.customer.aktif!==false}]));
+}
 const PAYMENT_METHODS=new Set(['cash','qris','transfer','ewallet','card']);
 const validDue=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const sumPays=d=>(d.pays||[]).reduce((n,p)=>n+p.a,0);
@@ -263,7 +272,7 @@ function validatePayments(d,total,old,dated=false){
 }
 async function validatePush(me,ops){
  const products=await store.list('products'),cfg=await store.get('cfg','main')||{};
- const expected=new Map(),deltas=new Map();
+ const expected=new Map(),deltas=new Map();let balances;const redeemed=new Map();
  const debit=(out,item)=>{if(!item||typeof item.id!=='string'||!Number.isSafeInteger(item.qty)||item.qty<=0)throw err('Jumlah item transaksi tidak valid');const k=out+':'+item.id;expected.set(k,(expected.get(k)||0)-item.qty)};
  const knownOut=id=>(cfg.outlets||[]).some(o=>o.id===id&&o.hubLocation);
  for(const o of ops){
@@ -283,6 +292,22 @@ async function validatePush(me,ops){
   if(STRICT&&['history','orders','returns','shifts','waste','supret','recv'].includes(o.col)){
     if(o.del)throw err('Riwayat operasional tidak dapat dihapus lewat sinkronisasi.',403);
     if(d?.demo||d?.test)throw err('Data contoh tidak dapat dikirim ke database terpadu.',403);
+    if(!old&&['history','orders'].includes(o.col)&&d.cust?.id!=null){
+      if(!CUSTOMER_ROLES.has(me.role))throw err('Akses pelanggan ditolak',403);
+      if(typeof d.cust.id!=='string'||!(options.getHubCustomers?.()||[]).some(p=>p.id===d.cust.id))throw err('Pelanggan master tidak ditemukan',409);
+      if(typeof d.cust.name!=='string'||!d.cust.name.trim())throw err('Nama pelanggan wajib diisi');
+    }
+    if(!old&&['history','orders'].includes(o.col)){
+      const t=o.col==='history'?d:d.t,n=loyalty.validateRedemption(t,d.items,products,cfg);
+      if(n){
+        if(!CUSTOMER_ROLES.has(me.role)||!d.cust?.id)throw err('Pilih pelanggan master untuk menukar poin',403);
+        if(o.col==='orders'&&d.disc)throw err('Poin tidak boleh digabung dengan diskon atau promo',409);
+        balances=balances||await loyaltyBalances();
+        const b=balances.get(d.cust.id),used=redeemed.get(d.cust.id)||0;
+        if(!b?.active||n+used>b.points)throw err('Saldo poin tidak cukup atau pelanggan tidak aktif',409);
+        redeemed.set(d.cust.id,used+n);
+      }
+    }
     if(o.col==='history'){
       if(!Array.isArray(d.items)||!d.items.length)throw err('Nota tidak valid');
       if(d.credit===true){
@@ -445,6 +470,13 @@ async function route(req, res) {
       return send(res,405,{error:'Method not allowed'});
     }catch(e){return send(res,e.status||500,{error:e.status?e.message:'Operasi tidak dapat diproses'});}
   }
+  if(p==='/api/loyalty'&&req.method==='GET'){
+    if(!STRICT||!CUSTOMER_ROLES.has(me.role))return send(res,403,{error:'Akses poin ditolak'});
+    try{const id=u.searchParams.get('customerId'),b=(await loyaltyBalances()).get(id);
+      if(!b?.active)return send(res,404,{error:'Pelanggan tidak aktif atau tidak ditemukan'});
+      return send(res,200,{points:b.points,value:loyalty.REDEEM_VALUE,minimum:loyalty.MIN_REDEEM});
+    }catch(e){return send(res,e.status||500,{error:e.status?e.message:'Saldo poin tidak dapat dimuat'})}
+  }
   if (p === '/api/me') return send(res, 200, pub(me));
   if (p === '/api/me/password' && req.method === 'POST') {
     if(me.admin) return send(res,403,{error:'Ubah password admin melalui pengaturan akun Manajemen Erly’s Hub.'});
@@ -458,7 +490,7 @@ async function route(req, res) {
     const r = await store.since(since),products=STRICT?await store.list('products'):[];
     r.changes=r.changes.filter(c=>COLS.includes(c.col)&&(!STRICT||scoped(me,c.col,c.id,c.data,products)));
     if(STRICT)for(const c of r.changes)if(c.col==='cfg'&&c.data){c.data={...c.data};delete c.data.pin;}
-    r.meta = await store.meta(); r.hubCosts=(await recipeMaster()).costs;r.strict=STRICT;return send(res, 200, r);
+    r.meta = await store.meta(); if(CUSTOMER_ROLES.has(me.role))r.customers=posCustomers(); r.hubCosts=(await recipeMaster()).costs;r.strict=STRICT;return send(res, 200, r);
   }
   if (p === '/api/push' && req.method === 'POST') {
     const b = json(await readBody(req)); if (!validOps(b.ops)) return send(res, 400, { error: 'ops tidak valid' });
@@ -678,5 +710,10 @@ async function businessReport(from,to) {
   return {receivables,receipts:report.struk.length,sales:sum(report.struk,x=>x.total),poCash:sum(report.poPays,x=>x.a),refund:sum(report.refunds,x=>x.refund),shops:[...shops.values()],products:[...ids.values()].sort((a,b)=>b.grossItems-a.grossItems),productCount:products.filter(x=>x.active!==false).length,stockPositions:stocks.length,losses:[...losses.values()].sort((a,b)=>b.wasteCost+b.returnCost-a.wasteCost-a.returnCost),wasteCost:sum(waste.filter(x=>!x.demo),x=>x.val),returnCost:sum(returns.filter(x=>x.status==='approved'&&!x.demo),x=>x.loss)};
 }
 const ready=(async()=>{ await store.init(); await ensureOwner();if(STRICT&&!await store.get('cfg','main'))await store.apply([{col:'cfg',id:'main',data:{biz:"Erly's Cake & Bakery",outlets:[],tax:0,mode:'excl',round:true,footer:'Terima kasih!'}}]); })();
-return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople};
+async function customerPurchases(){
+ await ready;
+ const [history,orders,returns,cfg]=await Promise.all([store.list('history'),store.list('orders'),store.list('returns'),store.get('cfg','main')]);
+ return {history,orders,returns,outlets:cfg?.outlets||[]};
+}
+return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople,customerPurchases};
 };
