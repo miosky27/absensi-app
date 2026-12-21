@@ -56,3 +56,13 @@ test('Laporan is report-only, with operational shortcuts moved out',()=>{
  assert.match(html.match(/<div id="page-setting"[\s\S]*$/)[0],/id="bizPeople"/);
  assert.match(business,/Rekonsiliasi POS ke keuangan/);
 });
+
+test('Cart offers searchable customer master before payment, carries selected ID across retail and PO',()=>{
+ const pos=read('pos/public/index.html');
+ assert.match(pos,/data-a="custpick"/);
+ assert.match(pos,/function customerResults/);
+ assert.match(pos,/custId:k\.cust\?\.id/);
+ assert.match(pos,/customerId:c\?\.id/);
+ assert.match(pos,/P\.credit\|\|P\.custId/);
+ assert.match(pos,/D\.customerId\?\{id:D\.customerId\}/);
+});

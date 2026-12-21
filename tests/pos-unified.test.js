@@ -104,6 +104,11 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  const cook=(await call('POST','/pos/api/login',{phone:'081200000012',password:'test-kitchen-password'})).body.token;
  assert.ok(cashier&&cook);
  assert.equal((await call('GET',people,undefined,cashier)).status,401);
+ const customer=(await call('POST','/api/invoice/pelanggan',{nama:'Pelanggan Uji',telp:'081200000099',alamat:'Alamat uji',email:'private@example.invalid',catatan:'Catatan internal'},hub)).body.pelanggan;
+ const customerList=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body.customers;
+ assert.deepEqual(customerList,[{id:customer.id,name:'Pelanggan Uji',tel:'081200000099',addr:'Alamat uji'}]);
+ assert.equal((await call('GET','/pos/api/pull?since=0',undefined,cook)).body.customers,undefined);
+ const cust={id:customer.id,name:customer.nama,tel:customer.telp};
  const flour=(await call('POST','/api/hpp/bahan',{nama:'Tepung uji',satuan:'gram',harga:10},hub)).body.bahan;
  const r=(await call('POST','/api/hpp/produk',{nama:'Kue uji',porsiHasil:10,resep:[{bahanId:flour.id,jumlah:100}]},hub)).body.produk;
  // The inventory product editor writes to the POS catalog, not a second master.
@@ -141,11 +146,12 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal(pull.body.strict,true);assert.equal(pull.body.changes.find(c=>c.col==='stock'&&c.id===outlet+':'+sku).data.q,7);
  assert.ok(!pull.body.changes.some(c=>c.col==='hubInventory'));
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-wrong-out',ops:[{col:'stock',id:other+':'+sku,delta:-1}]},cashier)).status,403);
- const at=Date.parse('2026-12-20T12:00:00+07:00'),body={batchId:'synthetic-sale-01',ops:[{col:'history',id:'h-test',data:{id:'h-test',no:'#1',at,out:outlet,total:4000,items:[{id:sku,name:'Kue uji',qty:2,price:2000,hpp:100}],pays:[{m:'cash',a:4000}]}},{col:'stock',id:outlet+':'+sku,delta:-2}]};
+ const at=Date.parse('2026-12-20T12:00:00+07:00'),body={batchId:'synthetic-sale-01',ops:[{col:'history',id:'h-test',data:{id:'h-test',no:'#1',at,out:outlet,total:4000,cust,items:[{id:sku,name:'Kue uji',qty:2,price:2000,hpp:100}],pays:[{m:'cash',a:4000}]}},{col:'stock',id:outlet+':'+sku,delta:-2}]};
  assert.equal((await call('POST','/pos/api/push',body,cashier)).status,200);
  assert.equal((await call('POST','/pos/api/push',body,cashier)).body.replayed,true);
  assert.equal((await call('POST','/pos/api/push',{...body,ops:[{col:'stock',id:outlet+':'+sku,delta:-1}]},cashier)).status,409);
  const p2=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ assert.deepEqual(p2.changes.find(c=>c.col==='history'&&c.id==='h-test').data.cust,cust);
  assert.equal(p2.changes.find(c=>c.col==='stock'&&c.id===outlet+':'+sku).data.q,5);
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-negative',ops:[{col:'stock',id:outlet+':'+sku,delta:-20}]},cashier)).status,409);
  assert.equal((await op('plan-test01','plan',{kitchen:'KB',productId:sku,qty:20},cook)).status,200);
@@ -173,7 +179,7 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.equal((await op('raw-count-stale','raw-count',{kitchen:'KB',materialId:flour.id,qty:0,expected:188,note:'stale'},hub)).status,409);
 
  // PO production consumes the recipe but is reserved to the order, not retail stock.
- const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],t:{total:8000},pays:[],cust:{name:'Pelanggan Uji'},pick:{d:'2026-12-21',t:'11:00'}};
+ const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],t:{total:8000},pays:[],cust,pick:{d:'2026-12-21',t:'11:00'}};
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-01',ops:[{col:'orders',id:order.id,data:order}]},cashier)).status,200);
  assert.equal((await op('po-prod-001','produce-order',{kitchen:'KB',productId:sku,qty:4,orderId:order.id},cook)).status,200);
  const poData=(await call('GET',operation,undefined,cook)).body;
@@ -202,11 +208,19 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  assert.ok(fs.existsSync(path.join(s.dir,'erlys-hub.sqlite')));
  assert.ok(!fs.existsSync(path.join(s.dir,'pos-data.json')));
  // Credit sale and installments: no imaginary cash, no second stock debit.
- const txAt=Date.now()-3600000, credit={id:'credit-test',no:'#9876',out:outlet,at:txAt,total:2000,credit:true,cust:{name:'Uji piutang'},dueDate:'2026-12-31',items:[{id:sku,qty:1,price:2000}],pays:[]};
+ const txAt=Date.now()-3600000, credit={id:'credit-test',no:'#9876',out:outlet,at:txAt,total:2000,credit:true,cust,dueDate:'2026-12-31',items:[{id:sku,qty:1,price:2000}],pays:[]};
  const push=(batchId,ops,token=cashier)=>call('POST','/pos/api/push',{batchId,ops},token);
  const create=[{col:'history',id:credit.id,data:credit},{col:'stock',id:outlet+':'+sku,delta:-1}];
+ assert.equal((await push('synthetic-credit-invalidmaster',[{col:'history',id:credit.id,data:{...credit,cust:{...cust,id:'bogus-id'}}},create[1]])).status,409);
+
  assert.equal((await push('synthetic-credit-01',create)).status,200);
  assert.equal((await push('synthetic-credit-01',create)).body.replayed,true);
+ assert.equal((await call('POST','/api/invoice/pelanggan/'+customer.id+'/aktif',{aktif:false},hub)).status,200);
+ const afterDeactivate=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
+ assert.deepEqual(afterDeactivate.customers,[]);
+ assert.deepEqual(afterDeactivate.changes.find(c=>c.col==='history'&&c.id===credit.id).data.cust,cust);
+ assert.deepEqual(afterDeactivate.changes.find(c=>c.col==='orders'&&c.id===order.id).data.cust,cust);
+
  const pay1={id:'c-pay-1',at:Date.now(),m:'cash',a:500};
  const paid={...credit,pays:[pay1]};
  assert.equal((await push('synthetic-credit-02',[{col:'history',id:credit.id,data:paid}])).status,200);

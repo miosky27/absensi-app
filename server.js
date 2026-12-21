@@ -1037,6 +1037,7 @@ const embeddedPos = POS_ENABLED ? require('./pos/server')({
   waAppSecret:process.env.POS_WA_APP_SECRET,
   ycSecret:process.env.POS_YCLOUD_WEBHOOK_SECRET,
   getHubHpp:()=>readJSON(HPP_FILE),
+  getHubCustomers:()=>readJSON(INVOICE_FILE).pelanggan||[],
   getHubPeople:()=>{const c=migrateConfig(readJSON(CONFIG_FILE));return {locations:c.locations.map(l=>({name:l.name})),employees:c.employees.map(e=>({name:e.name,phone:e.phone,email:e.email||'',position:e.position,location:e.lokasiKerja,status:e.status||'aktif'}))}},
   getHubAdminCredential:()=>{const c=readJSON(CONFIG_FILE);return {email:c.adminEmail,revision:c.adminPasswordHash+':'+(c.adminAuthRevision||'')}},
   verifyHubAdmin:(pw,otp)=>authAdminPassword(pw,otp),
