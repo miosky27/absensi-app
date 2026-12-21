@@ -10,6 +10,9 @@ const qtyInt=v=>{const n=number(v);if(!Number.isSafeInteger(n))throw err('Jumlah
 const rounded=n=>Math.round(n*1e6)/1e6;
 const obj=()=>({raw:{},finished:{},shipments:[],events:[],orderProduced:{}});
 const key=(k,id)=>k+':'+id;
+const day=at=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
+function recipeAmounts(r,qty){const counts={};for(const l of r.resep)counts[l.bahanId]=rounded((counts[l.bahanId]||0)+Number(l.jumlah)*qty/Number(r.porsiHasil)/(1-Number(r.bufferPersen||0)/100));return counts;}
+const nonnegative=v=>{const n=Number(v);if(v===''||!Number.isFinite(n)||n<0||n>1e9)throw err('Jumlah tidak valid');return rounded(n)};
 function createOperations({store,options,serialize,recipeMaster}){
  const validKitchen=(me,k)=>{if(!KITCHENS.includes(k))throw err('Dapur tidak valid');if(me.role!=='Owner'&&(!['Produksi','Gudang'].includes(me.role)||me.kk!==k))throw err('Akses dapur ditolak',403)};
  const validOutlet=(me,o)=>{if(me.role!=='Owner'&&(!['SPV','Kasir','Gudang'].includes(me.role)||me.out!==o))throw err('Akses outlet ditolak',403)};
@@ -21,7 +24,10 @@ function createOperations({store,options,serialize,recipeMaster}){
   const materials=h.bahan.filter(x=>x.aktif!==false).map(x=>({id:x.id,name:x.nama,unit:x.satuan}));
   const products=(await store.list('products')).filter(p=>p.active!==false&&p.src!=='beli'&&p.src!=='titip').map(p=>({id:p.id,name:p.name,kitchen:p.k,po:!!p.po,recipeId:m.links.find(l=>l.productId===p.id)?.recipeId||null}));
   const orders=(await store.list('orders')).filter(o=>o.status==='open'&&kitchens.some(k=>o.kst?.[k])).map(o=>({id:o.id,code:o.code,items:(o.items||[]).reduce((a,i)=>{const p=products.find(x=>x.id===i.id&&kitchens.includes(x.kitchen));if(p&&p.recipeId){let x=a.find(x=>x.productId===p.id);if(!x){x={productId:p.id,name:p.name,kitchen:p.kitchen,qty:0,produced:state.orderProduced?.[o.id+':'+p.id]||0};a.push(x)}x.qty+=i.qty}return a},[])}));
-  return {kitchens,orders,materials:kitchens.length?materials:[],products,raw:Object.fromEntries(Object.entries(state.raw).filter(([k])=>kitchens.includes(k.split(':')[0]))),finished:Object.fromEntries(Object.entries(state.finished).filter(([k])=>kitchens.includes(k.split(':')[0]))),outlets:(cfg.outlets||[]).filter(x=>owner||kitchens.length||outlets(x.id)).map(x=>({id:x.id,name:x.n})),shipments,events:state.events.filter(allowedEvent).slice(-80).reverse()};
+  const today=day(Date.now()),plans=Object.values(state.plans||{}).filter(p=>p.date===today&&kitchens.includes(p.kitchen)).map(p=>({...p,actual:state.events.filter(e=>e.action==='produce'&&e.kitchen===p.kitchen&&e.productId===p.productId&&day(e.at)===today).reduce((n,e)=>n+e.qty,0)}));
+  const minimum=Object.fromEntries(Object.entries(state.minimum||{}).filter(([k])=>kitchens.includes(k.split(':')[0])));
+  const recipes=Object.fromEntries(products.filter(p=>kitchens.includes(p.kitchen)&&p.recipeId).flatMap(p=>{const r=h.produk.find(r=>r.id===p.recipeId&&r.aktif!==false);return r?[[p.id,recipeAmounts(r,1)]]:[]}));
+  return {kitchens,orders,plans,minimum,recipes,today,materials:kitchens.length?materials:[],products,raw:Object.fromEntries(Object.entries(state.raw).filter(([k])=>kitchens.includes(k.split(':')[0]))),finished:Object.fromEntries(Object.entries(state.finished).filter(([k])=>kitchens.includes(k.split(':')[0]))),outlets:(cfg.outlets||[]).filter(x=>owner||kitchens.length||outlets(x.id)).map(x=>({id:x.id,name:x.n})),shipments,events:state.events.filter(allowedEvent).slice(-80).reverse()};
  }
  function apply(me,b){
   return serialize(async()=>{
@@ -36,7 +42,21 @@ function createOperations({store,options,serialize,recipeMaster}){
    function change(map,k,delta){const v=rounded((map[k]||0)+delta);if(v<0)throw err('Stok tidak cukup: '+k,409);if(!Number.isFinite(v)||v>1e12)throw err('Jumlah stok tidak valid');map[k]=v}
    function product(id,k){const p=products.find(x=>x.id===id&&x.active!==false&&x.k===k&&(!x.src||x.src==='sendiri'));if(!p)throw err('Produk produksi sendiri tidak ditemukan di dapur ini');return p}
    function material(id){const p=h.bahan.find(x=>x.id===id&&x.aktif!==false);if(!p)throw err('Bahan aktif tidak ditemukan');return p}
-   if(b.action==='raw-in'||b.action==='raw-waste'){
+   if(b.action==='plan'){
+    validKitchen(me,b.kitchen);if(me.role==='Gudang')throw err('Target hanya untuk Produksi atau Owner',403);
+    const p=product(b.productId,b.kitchen),q=qtyInt(b.qty),date=day(Date.now());
+    if(p.po)throw err('Target retail tidak berlaku untuk produk PO');
+    state.plans=state.plans||{};const k=date+':'+key(b.kitchen,p.id),old=state.plans[k];
+    state.plans[k]={date,kitchen:b.kitchen,productId:p.id,name:p.name,target:q};
+    Object.assign(e,{kitchen:b.kitchen,productId:p.id,name:p.name,qty:q,previous:old?.target||0});
+   }else if(b.action==='minimum'||b.action==='raw-count'||b.action==='finished-count'){
+    validKitchen(me,b.kitchen);if(!['Owner','Gudang'].includes(me.role))throw err('Koreksi stok khusus Owner/Gudang',403);
+    if(!e.note)throw err('Alasan atau referensi wajib diisi');
+    const raw=b.action!=='finished-count',p=raw?material(b.materialId):product(b.productId,b.kitchen),k=key(b.kitchen,p.id),q=nonnegative(b.qty);
+    if(!raw&&!Number.isSafeInteger(q))throw err('Jumlah produk harus bilangan bulat');
+    const map=b.action==='minimum'?(state.minimum=state.minimum||{}):raw?state.raw:state.finished,previous=map[k]||0;
+    map[k]=q;Object.assign(e,{kitchen:b.kitchen,materialId:raw?p.id:undefined,productId:raw?undefined:p.id,name:raw?p.nama:p.name,qty:q,previous,delta:rounded(q-previous),unit:raw?p.satuan:'pcs'});
+   }else if(b.action==='raw-in'||b.action==='raw-waste'){
     validKitchen(me,b.kitchen);const p=material(b.materialId),q=number(b.qty);
     if(!e.note)throw err('Catat sumber penerimaan atau alasan waste.');
     change(state.raw,key(b.kitchen,p.id),(b.action==='raw-in'?1:-1)*q);Object.assign(e,{kitchen:b.kitchen,materialId:p.id,name:p.nama,qty:q,unit:p.satuan});
@@ -53,8 +73,7 @@ function createOperations({store,options,serialize,recipeMaster}){
       const needed=(order.items||[]).filter(i=>i.id===p.id).reduce((n,i)=>n+i.qty,0);
       if(q+(state.orderProduced[orderKey]||0)>needed)throw err('Hasil produksi melebihi jumlah pesanan.',409);
     }else if(p.po)throw err('Produk khusus pesanan harus diproduksi untuk pesanan tertentu.');
-    const counts={};
-    for(const line of r.resep){const item=material(line.bahanId);counts[item.id]=rounded((counts[item.id]||0)+Number(line.jumlah)*q/Number(r.porsiHasil)/(1-Number(r.bufferPersen||0)/100))}
+    const counts=recipeAmounts(r,q);for(const id of Object.keys(counts))material(id);
     const used=b.used&&typeof b.used==='object'&&!Array.isArray(b.used)?b.used:null;
     if(used&&(Object.keys(used).length!==Object.keys(counts).length||Object.keys(used).some(id=>!Object.hasOwn(counts,id))))throw err('Takaran aktual harus memuat seluruh bahan resep');
     const lines=Object.entries(counts).map(([id,planned])=>{const item=material(id),actual=used?number(used[id]):planned;if(!actual||!Number.isFinite(actual))throw err('Resep tidak valid');change(state.raw,key(b.kitchen,id),-actual);return {id,name:item.nama,unit:item.satuan,planned,qty:actual}});

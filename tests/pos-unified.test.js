@@ -134,6 +134,14 @@ test('unified SQLite end-to-end: HR outlet+employee, raw materials, production, 
  const p2=(await call('GET','/pos/api/pull?since=0',undefined,cashier)).body;
  assert.equal(p2.changes.find(c=>c.col==='stock'&&c.id===outlet+':'+sku).data.q,5);
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-negative',ops:[{col:'stock',id:outlet+':'+sku,delta:-20}]},cashier)).status,409);
+ assert.equal((await op('plan-test01','plan',{kitchen:'KB',productId:sku,qty:20},cook)).status,200);
+ assert.equal((await op('minimum-01','minimum',{kitchen:'KB',materialId:flour.id,qty:250,note:'test'},cook)).status,403);
+ assert.equal((await op('minimum-02','minimum',{kitchen:'KB',materialId:flour.id,qty:250,note:'test'},hub)).status,200);
+ assert.equal((await op('actual-001','produce',{kitchen:'KB',productId:sku,qty:1,used:{[flour.id]:12}},cook)).status,200);
+ const planned=(await call('GET',operation,undefined,cook)).body;
+ assert.equal(planned.plans[0].target,20);assert.equal(planned.plans[0].actual,11);assert.equal(planned.minimum['KB:'+flour.id],250);assert.equal(planned.raw['KB:'+flour.id],188);
+ assert.equal((await op('count-test','raw-count',{kitchen:'KB',materialId:flour.id,qty:200,note:'fixture count'},hub)).status,200);
+ assert.equal((await op('count-test2','finished-count',{kitchen:'KB',productId:sku,qty:3,note:'fixture count'},hub)).status,200);
  // PO production consumes the recipe but is reserved to the order, not retail stock.
  const order={id:'po-test',code:'PO-001',out:outlet,at,status:'open',kst:{KB:'new'},items:[{id:sku,qty:4,price:2000}],pays:[],cust:{name:'Pelanggan Uji'},pick:{d:'2026-12-21',t:'11:00'}};
  assert.equal((await call('POST','/pos/api/push',{batchId:'synthetic-po-01',ops:[{col:'orders',id:order.id,data:order}]},cashier)).status,200);
@@ -194,4 +202,54 @@ test('POS unified credential login: email or phone, no password-only admin, scop
  assert.equal((await call('POST','/api/admin/profil',{email:'test@example.invalid',passwordLama:'test-only-hub-pass',passwordBaru:'test-new-hub-password',konfirmasi:'test-new-hub-password'},admin)).status,200);
  assert.equal((await call('GET','/pos/api/me',undefined,owner.body.token)).status,401);
  assert.equal((await login('test@example.invalid','test-new-hub-password')).status,200);
+});
+
+test('MFA enrollment, recovery, replay protection, active hash migration, audit and backup restore',async t=>{
+ const s=await start(t,true,'sqlite'),{call}=s, pw='test-only-hub-pass',email='test@example.invalid';
+ const hub=(await call('POST','/api/login',{email,password:pw})).body.token;assert.ok(hub);
+ const pos=(await call('POST','/pos/api/login',{identifier:email,password:pw})).body.token;assert.ok(pos);
+ const base='/api/security/mfa';
+ assert.equal((await call('POST',base,{action:'start',password:'wrong'},hub)).status,403);
+ const setup=await call('POST',base,{action:'start',password:pw},hub);assert.equal(setup.status,200);
+ const sec=require('../lib/security');
+ const step=Math.floor(Date.now()/30000),otp=sec.totp(setup.body.secret,step);
+ const saved=await call('POST',base,{action:'confirm',password:pw,otp},hub);assert.equal(saved.status,200);assert.equal(saved.body.recoveryCodes.length,8);
+ assert.equal((await call('GET','/pos/api/me',undefined,pos)).status,401);
+ assert.equal((await call('POST','/api/login',{email,password:pw,otp})).status,401);
+ assert.equal((await call('POST','/pos/api/login',{identifier:email,password:pw})).status,401);
+ const code=saved.body.recoveryCodes[0];
+ const next=await call('POST','/pos/api/login',{identifier:email,password:pw,otp:code});assert.equal(next.status,200);
+ assert.equal((await call('POST','/api/login',{email,password:pw,otp:code})).status,401);
+ const cfg=(await call('GET','/api/config',undefined,hub)).body;
+ assert.equal(cfg.mfaEnabled,true);assert.equal(cfg.adminPasswordHash,undefined);assert.equal(cfg.adminMfaSecret,undefined);assert.equal(cfg.adminReportKey,undefined);
+ assert.equal((await call('POST','/api/config',{adminPasswordHash:'attack',adminMfaSecret:'',adminEmail:'other@example.invalid'},hub)).status,200);
+ assert.equal((await call('GET',base,undefined,hub)).body.enabled,true);
+ assert.equal((await call('GET','/api/security/audit',undefined,hub)).status,200);
+ const raw=await fetch(s.base+'/api/backup',{headers:{Authorization:'Bearer '+hub}});
+ const files=require('../lib/xlsx-read').unzipEntries(Buffer.from(await raw.arrayBuffer()));
+ const backed=JSON.parse(files['config.json']);assert.ok(backed.adminPasswordHash);assert.equal(backed.adminPassword,undefined);assert.equal(backed.adminEmail,email);assert.ok(files['audit.json']);
+ assert.equal((await call('POST',base,{action:'disable',password:pw,otp:saved.body.recoveryCodes[1]},hub)).status,200);
+ assert.equal((await call('POST','/api/login',{email,password:pw})).status,200);
+});
+
+test('Delegated management is read-only and isolated; owner can disable and persist business target',async t=>{
+ const {call}=await start(t,true,'sqlite'),email='test@example.invalid',pw='test-only-hub-pass';
+ const hub=(await call('POST','/api/login',{email,password:pw})).body.token;
+ const endpoint='/api/security/delegates';
+ const draft={action:'save',email:'manager@example.invalid',name:'Manager Uji',role:'Keuangan',password:'test-manager-only-password',ownerPassword:pw};
+ assert.equal((await call('POST',endpoint,draft)).status,401);
+ assert.equal((await call('POST',endpoint,draft,hub)).status,200);
+ const u=(await call('GET',endpoint,undefined,hub)).body.users[0];
+ assert.equal(u.adminPasswordHash,undefined);
+ const login=await call('POST','/api/login',{email:draft.email,password:draft.password});assert.equal(login.status,200);assert.equal(login.body.delegate,true);
+ const token=login.body.token;
+ const summary=await call('GET','/api/management/summary',undefined,token);assert.equal(summary.status,200);assert.equal(summary.body.user.role,'Keuangan');assert.equal(summary.body.summary[0][0],'Pendapatan tercatat');
+ for(const path of ['/api/config','/api/business','/pos/api/me',endpoint])assert.equal((await call('GET',path,undefined,token)).status,401,path);
+ assert.equal((await call('POST','/api/management/summary',{},token)).status,405);
+ assert.equal((await call('POST',endpoint,{action:'disable',id:u.id,ownerPassword:pw},hub)).status,200);
+ assert.equal((await call('GET','/api/management/summary',undefined,token)).status,401);
+ const target={from:'2026-12-01',to:'2026-12-31',amount:70000000};
+ assert.equal((await call('POST','/api/business/target',target,token)).status,401);
+ assert.equal((await call('POST','/api/business/target',target,hub)).status,200);
+ const r=await call('GET','/api/business?from='+target.from+'&to='+target.to,undefined,hub);assert.equal(r.body.target,target.amount);assert.ok(r.body.dataQuality);
 });
