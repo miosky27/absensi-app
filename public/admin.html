@@ -929,6 +929,7 @@
           <div class="tab" data-keutab="transaksi">Transaksi</div>
           <div class="tab" data-keutab="laporan">Laporan</div>
           <div class="tab" data-keutab="akun">Akun</div>
+          <div class="tab" data-keutab="impor">Impor laporan</div>
         </div>
         <div id="keuBody"><div class="empty">Memuat…</div></div>
       </div>
@@ -946,7 +947,7 @@
 
       <div id="page-invoice" class="page" style="display:none">
         <div class="page-head">
-          <div class="title-wrap"><div><h2 class="page-title">Pesanan &amp; Invoice</h2><div class="page-sub">Pre-order & pesanan korporat/acara · pembayaran otomatis masuk Keuangan</div></div></div>
+          <div class="title-wrap"><div><h2 class="page-title">Pesanan &amp; Invoice</h2><div class="page-sub">Kelola semua pesanan · pembayaran otomatis masuk Keuangan</div></div></div>
           <div class="page-head-actions"><button class="btn" type="button" data-inv-act="baru"><svg class="ic"><use href="#i-plus"/></svg>Buat invoice</button></div>
         </div>
         <div class="seg" id="invTabs">
@@ -3589,7 +3590,7 @@ function keuTxRow(t) {
   const sign = k === 'm' ? '+' : k === 'k' ? '-' : '';
   const cls = k === 'm' ? 'keu-in' : k === 'k' ? 'keu-out' : '';
   const sub = t.jenis === 'transfer' ? esc(keuAkunNama(t.akun)) + ' → ' + esc(keuAkunNama(t.akunTujuan))
-    : esc(keuAkunNama(t.akun)) + (t.metode ? ' · ' + esc(t.metode) : '') + (t.ket ? ' · ' + esc(t.ket) : '');
+    : esc(keuAkunNama(t.akun)) + (t.lokasi ? ' · '+esc(t.lokasi) : '') + (t.divisi ? ' · '+esc(t.divisi) : '') + (t.metode ? ' · ' + esc(t.metode) : '') + (t.ket ? ' · ' + esc(t.ket) : '');
   return `<button type="button" class="keu-tx${t.batal ? ' batal' : ''}" data-keu-tx="${esc(t.id)}"><span class="keu-ic ${k}">${k === 'm' ? '↓' : k === 'k' ? '↑' : '⇄'}</span><span><span class="t1">${esc(t.kategori)}${t.batal ? ' (dibatalkan)' : ''}</span><span class="t2">${sub}</span></span><span class="amt ${cls}">${t.batal ? '' : sign}${keuRp(t.jumlah)}${t.batal ? ' · batal' : ''}</span></button>`;
 }
 function keuGrouped(list) {
@@ -3669,9 +3670,10 @@ KEU_VIEW.laporan = () => {
   if (!R) return head + '<div class="empty">Memuat…</div>';
   if (R.error) return head + `<div class="card empty">${esc(R.error)}</div>`;
   const rows = (list) => list.map((x) => `<tr><td>${esc(x.kategori)}</td><td class="num">${keuRp(x.total)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">Belum ada</td></tr>';
-  return head + `<div class="keu-cols">
+  const dim = (title,list) => `<div class="card"><h3 class="card-title">${title}</h3><div style="overflow:auto"><table class="keu-lr"><thead><tr><th>Nama</th><th class="num">Pendapatan</th><th class="num">Beban</th><th class="num">Selisih</th></tr></thead><tbody>${(list||[]).map(x=>`<tr><td>${esc(x.nama)}</td><td class="num">${keuRp(x.masuk)}</td><td class="num">${keuRp(x.keluar)}</td><td class="num">${keuRp(x.masuk-x.keluar)}</td></tr>`).join('') || '<tr><td colspan="4">Belum ada data</td></tr>'}</tbody></table></div></div>`;
+  return head + dim('Per lokasi',R.perLokasi)+dim('Per divisi',R.perDivisi)+`<div class="card"><h3 class="card-title">Jenis pemasukan usaha</h3><table class="keu-lr">${Object.entries(R.perJenisPemasukan||{}).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="num">${keuRp(v)}</td></tr>`).join('')}</table><p class="hint">Transaksi lama atau otomatis tanpa lokasi/divisi ditampilkan sebagai belum ditentukan. Selisih bukan laba per lokasi yang sudah dialokasikan penuh.</p></div><div class="keu-cols">
     <div class="card"><h3 class="card-title">Laba rugi</h3><table class="keu-lr"><tbody>
-      <tr class="grp"><td colspan="2">Pendapatan</td></tr>${rows(R.pendapatan)}<tr class="tot"><td>Total pendapatan</td><td class="num keu-in">${keuRp(R.totalPendapatan)}</td></tr>
+      <tr class="grp"><td colspan="2">Pendapatan</td></tr>${rows(Object.entries(R.perJenisPemasukan||{}).map(([kategori,total])=>({kategori,total})))}<tr class="tot"><td>Total pendapatan</td><td class="num keu-in">${keuRp(R.totalPendapatan)}</td></tr>
       <tr class="grp"><td colspan="2">Beban</td></tr>${rows(R.beban)}<tr class="tot"><td>Total beban</td><td class="num keu-out">${keuRp(R.totalBeban)}</td></tr>
       <tr class="tot"><td>Laba bersih</td><td class="num">${keuRp(R.labaBersih)}</td></tr></tbody></table>
       <p class="hint" style="margin-top:12px">Modal, prive, pencairan kasbon, dan transfer tidak dihitung di laba rugi. Beban gaji = gaji bersih + potongan kasbon.</p></div>
@@ -3695,8 +3697,58 @@ KEU_VIEW.akun = () => {
     <div class="toolbar"><div class="field"><label for="keuMulai">Mulai</label><input type="date" id="keuMulai" value="${esc(D.mulai || '')}"></div><button class="btn secondary" type="button" data-keu-act="mulai">Simpan tanggal</button></div></div>`;
 };
 
+const keuImportOpts = (list, selected) => '<option value="">Pilih…</option>'+list.map(v=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(v)}</option>`).join('');
+let importState=null;
+KEU_VIEW.impor = () => `<div class="card"><h3 class="card-title">Impor laporan keuangan Excel</h3><p class="hint" style="margin:10px 0">Format: nama lembar tanggal seperti 1 Des, kolom Keterangan, Pemasukan dan Pengeluaran. Tahun laporan wajib ditentukan. Pratinjau tidak mengubah saldo atau pembukuan.</p><div class="toolbar"><div class="field"><label for="importYear">Tahun laporan</label><input id="importYear" type="number" min="2000" max="2100" placeholder="Contoh: 2026"></div><div class="field"><label for="importFile">File Excel (.xlsx, maks. 3 MB)</label><input id="importFile" type="file" accept=".xlsx"></div><button class="btn" type="button" onclick="keuImportPreview(this)">Analisis file</button></div><p id="importMsg" role="status" class="hint"></p></div><div id="importResult"></div>`;
+async function keuImportPreview(btn){
+  const msg=document.getElementById('importMsg'), file=document.getElementById('importFile').files[0], year=+document.getElementById('importYear').value;
+  if(!file||!year||file.size>3*1024*1024){msg.textContent='Pilih file Excel maksimal 3 MB dan tahun laporan.';return;}
+  btn.disabled=true;msg.textContent='Membaca file…';importState=null;document.getElementById('importResult').innerHTML='';
+  try{
+    const encoded=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file);});
+    const body={year,file:encoded}; const p=await keuApi('/api/keuangan/import/preview',{method:'POST',body});
+    importState={body,p}; msg.textContent='Analisis siap. Belum ada perubahan data.';
+    keuImportDraw();
+  }catch(e){msg.textContent=e.message;}finally{btn.disabled=false;}
+}
+function keuImportDraw(){
+  const {p}=importState,K=KEU.data.kategori;
+  const total=j=>p.rows.filter(r=>r.jenis===j).reduce((a,r)=>a+r.jumlah,0);
+  const groups={}; for(const r of p.rows.filter(r=>!r.excluded)){const k=r.lokasi||'Belum ditentukan';const g=groups[k]||(groups[k]={sales:0,orders:0,other:0,out:0,unknown:0});if(r.jenis==='keluar')g.out+=r.jumlah;else if(r.kategori==='Penjualan langsung')g.sales+=r.jumlah;else if(r.kategori==='Pesanan')g.orders+=r.jumlah;else g.unknown+=r.jumlah;}
+  const analysis=`<div class="card"><h3 class="card-title">Analisis awal per lokasi</h3><p class="hint">Perkiraan dari keterangan asli, belum direkonsiliasi; saldo awal dan tambahan kas dikecualikan.</p><div style="overflow:auto"><table class="keu-lr"><thead><tr><th>Lokasi</th><th>Penjualan</th><th>Pesanan</th><th>Masuk belum jelas</th><th>Keluar tercatat</th></tr></thead><tbody>${Object.entries(groups).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${keuRp(v.sales)}</td><td>${keuRp(v.orders)}</td><td>${keuRp(v.unknown)}</td><td>${keuRp(v.out)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  const locked=r=>r.prior||r.overlap||r.excluded;
+  const hint=r=>[r.warning,r.prior?'Sudah pernah diimpor.':r.overlap?'Nominal dan tanggal sama dengan transaksi tercatat; rekonsiliasi manual.':'',r.duplicate?'Baris serupa dalam file; periksa apakah keduanya sah.':''].filter(Boolean).join(' ');
+  const select=(key,values,value,off)=>`<select data-field="${key}" aria-label="${key}" ${off?'disabled':''}>${keuImportOpts(values,value)}</select>`;
+  document.getElementById('importResult').innerHTML=`<div class="kpi-grid"><div class="kpi"><div class="lbl">Baris terbaca</div><div class="num">${p.rows.length}</div></div><div class="kpi"><div class="lbl">Pemasukan di file (termasuk saldo/modal)</div><div class="num">${keuRp(total('masuk'))}</div></div><div class="kpi"><div class="lbl">Pengeluaran di file</div><div class="num">${keuRp(total('keluar'))}</div></div><div class="kpi"><div class="lbl">Tidak dapat langsung diimpor</div><div class="num">${p.rows.filter(locked).length}</div></div></div>
+    ${analysis}<div class="card"><h3 class="card-title">Tinjau dan klasifikasikan</h3><p class="hint">Pilih lokasi, divisi, akun, metode serta baris yang ingin dicatat. Baris tidak dipilih tidak mengubah data. Saldo awal/tambahan kas dan potensi duplikat tidak dapat diimpor langsung.</p>${p.ignored.length?'<p class="hint">Lembar dilewati: '+esc(p.ignored.join(', '))+'</p>':''}
+    <div class="toolbar"><div class="field"><label>Akun untuk impor</label><select id="importAccount"><option value="">Pilih akun…</option>${keuAkunOpts()}</select></div><div class="field"><label>Metode penerimaan</label><select id="importMethod">${keuImportOpts(K.metode,'')}</select></div><button type="button" class="btn secondary" onclick="keuImportSelect()">Pilih baris lengkap</button></div>
+    <p id="importTotals" class="hint"></p><div style="overflow:auto;max-height:65vh"><table class="keu-lr" style="min-width:1000px"><thead><tr><th>Catat</th><th>Tanggal & keterangan</th><th>Nominal</th><th>Jenis</th><th>Kategori</th><th>Lokasi</th><th>Divisi</th></tr></thead><tbody>
+    ${p.rows.map((r,i)=>`<tr data-import-row="${i}"><td><input type="checkbox" aria-label="Pilih baris ${i+1}" ${locked(r)?'disabled':''}></td><td><b>${esc(r.desc)}</b><div class="hint">${esc(r.tgl)} · baris ${r.row}</div><div class="hint">${esc(hint(r))}</div></td><td class="num">${keuRp(r.jumlah)}</td><td>${select('jenis',['masuk','keluar'],r.jenis,locked(r))}</td><td>${select('kategori',r.jenis==='masuk'?K.masuk:K.keluar,r.kategori,locked(r))}</td><td>${select('lokasi',K.lokasi,r.lokasi,locked(r))}</td><td>${select('divisi',K.divisi,r.divisi,locked(r))}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">Pastikan akun dan saldo awal belum mencakup transaksi yang akan diimpor, khususnya laporan historis. Angka pratinjau hanyalah arus kas sumber, bukan laba bersih.</p><label style="display:block;margin:12px 0"><input id="importConfirm" type="checkbox"> Saya telah meninjau transaksi terpilih dan memastikan tidak tercatat ganda.</label><button class="btn" type="button" onclick="keuImportCommit(this)">Simpan transaksi terpilih</button><p class="hint" id="importSaveMsg" role="status"></p></div>`;
+  const root=document.getElementById('importResult');
+  root.addEventListener('change',e=>{if(e.target.dataset.field==='jenis'){const row=e.target.closest('tr');row.querySelector('[data-field="kategori"]').innerHTML=keuImportOpts(e.target.value==='masuk'?K.masuk:K.keluar,'');}keuImportTotals();});
+  keuImportTotals();
+}
+function keuImportChoices(){
+  return [...document.querySelectorAll('[data-import-row]')].filter(tr=>tr.querySelector('input').checked&&!tr.querySelector('input').disabled).map(tr=>{const r=importState.p.rows[+tr.dataset.importRow];const obj={id:r.id,akun:keuVal('importAccount'),metode:keuVal('importMethod')};tr.querySelectorAll('select').forEach(x=>obj[x.dataset.field]=x.value);return obj;});
+}
+function keuImportTotals(){
+  const map=new Map(importState.p.rows.map(r=>[r.id,r.jumlah]));let inn=0,out=0;const choices=keuImportChoices(), locations={};
+  for(const r of choices){const n=map.get(r.id);if(r.jenis==='masuk')inn+=n;else if(r.jenis==='keluar')out+=n;const k=r.lokasi||'Belum ditentukan';locations[k]=(locations[k]||0)+(r.jenis==='masuk'?n:-n);}
+  document.getElementById('importTotals').textContent=choices.length+' dipilih · Masuk '+keuRp(inn)+' · Keluar '+keuRp(out)+' · Selisih per lokasi: '+Object.entries(locations).map(([k,v])=>k+' '+keuRp(v)).join(' · ');
+}
+function keuImportSelect(){document.querySelectorAll('[data-import-row]').forEach(tr=>{const r=importState.p.rows[+tr.dataset.importRow];const check=tr.querySelector('input');if(!check.disabled&&!r.warning&&!r.duplicate&&[...tr.querySelectorAll('select')].every(s=>s.value))check.checked=true;});keuImportTotals();}
+async function keuImportCommit(btn){
+  const msg=document.getElementById('importSaveMsg'),choices=keuImportChoices();
+  if(!document.getElementById('importConfirm').checked||!choices.length){msg.textContent='Pilih transaksi dan centang konfirmasi.';return;}
+  if(choices.some(r=>!r.akun||!r.lokasi||!r.divisi||!r.kategori||!r.jenis||(r.jenis==='masuk'&&!r.metode))){msg.textContent='Lengkapi semua kolom transaksi yang dipilih.';return;}
+  if(!confirm('Simpan '+choices.length+' transaksi ke pembukuan? Saldo akun akan berubah.'))return;
+  btn.disabled=true;try{const result=await keuApi('/api/keuangan/import/commit',{method:'POST',body:{...importState.body,choices,confirmReviewed:true}});importState=null;KEU.tab='transaksi';await loadKeuangan();alert(result.count+' transaksi berhasil disimpan.');}catch(e){msg.textContent=e.message;btn.disabled=false;}
+}
+
 function keuRender() {
   document.querySelectorAll('#keuTabs .tab').forEach((t) => t.classList.toggle('active', t.dataset.keutab === KEU.tab));
+  if(KEU.tab!=='impor')importState=null;
   const body = document.getElementById('keuBody');
   if (!KEU.data) { body.innerHTML = '<div class="empty">Memuat…</div>'; return; }
   body.innerHTML = KEU_VIEW[KEU.tab]();
@@ -3744,12 +3796,14 @@ function keuFormTx(jenis) {
     <div class="field"><label for="keuXT">Tanggal</label><input id="keuXT" type="date" value="${keuToday()}"></div>
     ${jenis === 'transfer' ? `<div class="field"><label for="keuXA">Dari akun</label><select id="keuXA">${keuAkunOpts()}</select></div><div class="field"><label for="keuXB">Ke akun</label><select id="keuXB">${keuAkunOpts(KEU.data.akun[1] && KEU.data.akun[1].id)}</select></div>`
       : `<div class="field"><label for="keuXK">Kategori</label><select id="keuXK">${kat.map((k) => `<option>${esc(k)}</option>`).join('')}</select></div>
+      <div class="field"><label for="keuXL">Lokasi</label><select id="keuXL">${keuImportOpts(K.lokasi,'')}</select></div>
+      <div class="field"><label for="keuXD">Divisi</label><select id="keuXD">${keuImportOpts(K.divisi,'')}</select></div>
       ${jenis === 'masuk' ? `<div class="field"><label for="keuXM">Metode bayar</label><select id="keuXM">${K.metode.map((m) => `<option>${esc(m)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label for="keuXA">${jenis === 'masuk' ? 'Masuk ke akun' : 'Dibayar dari akun'}</label><select id="keuXA">${keuAkunOpts()}</select></div>`}
     <div class="field"><label for="keuXC">Catatan (opsional)</label><input id="keuXC" placeholder="${jenis === 'keluar' ? 'Contoh: tepung 25 kg' : 'Contoh: penjualan pagi'}"></div>`, 'Simpan', async () => {
     const body = { jenis, jumlah: keuNum(keuVal('keuXJ')), tgl: keuVal('keuXT'), akun: keuVal('keuXA'), ket: keuVal('keuXC') };
     if (!body.jumlah) throw new Error('Isi jumlahnya dulu.');
-    if (jenis === 'transfer') body.akunTujuan = keuVal('keuXB'); else body.kategori = keuVal('keuXK');
+    if (jenis === 'transfer') body.akunTujuan = keuVal('keuXB'); else { body.kategori = keuVal('keuXK'); body.lokasi = keuVal('keuXL'); body.divisi = keuVal('keuXD'); if (!body.lokasi || !body.divisi) throw new Error('Pilih lokasi dan divisi.'); }
     if (jenis === 'masuk') body.metode = keuVal('keuXM');
     await keuApi('/api/keuangan/trx', { method: 'POST', body });
   });
@@ -3787,7 +3841,7 @@ function keuDetail(id) {
   const bisaBatal = !t.batal;
   keuOpen(t.kategori, `<div class="keu-amtin ${t.jenis === 'masuk' ? 'keu-in' : t.jenis === 'keluar' ? 'keu-out' : ''}" style="margin-bottom:8px">${keuRp(t.jumlah)}</div>
     ${row('Tanggal', keuTgl(t.tgl))}${row('Akun', esc(keuAkunNama(t.akun)) + (t.akunTujuan ? ' → ' + esc(keuAkunNama(t.akunTujuan)) : ''))}
-    ${t.metode ? row('Metode bayar', esc(t.metode)) : ''}${t.ket ? row('Catatan', esc(t.ket)) : ''}${typeof t.beban === 'number' ? row('Beban di laba rugi', keuRp(t.beban)) : ''}
+    ${row('Lokasi',esc(t.lokasi || 'Belum ditentukan'))}${row('Divisi',esc(t.divisi || 'Belum ditentukan'))}${t.metode ? row('Metode bayar', esc(t.metode)) : ''}${t.ket ? row('Catatan', esc(t.ket)) : ''}${typeof t.beban === 'number' ? row('Beban di laba rugi', keuRp(t.beban)) : ''}
     ${t.batal ? row('Status', '<span class="badge ditolak">Dibatalkan</span> ' + esc(t.alasanBatal || '')) : ''}
     ${bisaBatal ? `<div class="field" style="margin-top:14px"><label for="keuBAl">Batalkan transaksi ini? Tulis alasannya</label><input id="keuBAl" placeholder="Contoh: salah input jumlah"></div><p class="hint">Transaksi tidak dihapus, hanya ditandai batal supaya jejaknya tetap ada.${t.ref && (t.ref.tipe === 'kasbon' || t.ref.tipe === 'gaji') ? ' Setelah dibatalkan, item ini muncul lagi di "Perlu dicatat".' : t.ref && t.ref.tipe === 'invoice' ? ' Pembayaran invoice ini ikut batal dan sisa tagihannya naik lagi.' : t.ref && t.ref.tipe === 'kasir' ? ' Hari ini bisa dicatat ulang dari menu Rekap Penjualan.' : ''}</p>` : ''}`,
   bisaBatal ? 'Batalkan transaksi' : null, bisaBatal ? async () => {
@@ -4159,7 +4213,7 @@ const invHarga = (n) => { const r = Math.round((Number(n) || 0) * 100) / 100; re
 const invPajakLabel = (pj) => pj ? `${pj.nama} ${String(pj.persen).replace('.', ',')}%` : '';
 const INV = { data: null, tab: 'invoice', f: { status: '', q: '', bulan: '' } };
 let invForm = null;
-const INV_JENIS = { 'pre-order': 'Pre-order', korporat: 'Korporat / acara' };
+const INV_JENIS = { 'pre-order': 'Pelanggan umum', korporat: 'Perusahaan / instansi' };
 const INV_ST = { belum: ['Belum bayar', 'inv-belum'], dp: ['DP / sebagian', 'inv-dp'], lunas: ['Lunas', 'lunas'], batal: ['Batal', 'muted'] };
 const invPel = (id) => (INV.data.pelanggan.find((p) => p.id === id) || { nama: '(pelanggan dihapus)' });
 const invBadgeHtml = (i) => `<span class="badge ${INV_ST[i.status][1]}">${INV_ST[i.status][0]}</span>${i.telat ? ' <span class="badge inv-telat">Lewat jatuh tempo</span>' : ''}`;
@@ -4411,7 +4465,7 @@ async function invFormInvoice(id) {
     <datalist id="invProdukList">${nama.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist><datalist id="invSatuanList">${['Kotak', 'Pcs', 'Loyang', 'Paket', 'Porsi', 'Tumpeng', 'Box', 'Lusin'].map((n) => `<option value="${n}"></option>`).join('')}</datalist>
     <div class="toolbar">
       <div class="field" style="flex:2 1 240px"><label for="invFPel">Pelanggan</label><select id="invFPel"><option value="">Pilih pelanggan…</option>${pelAktif.map((p) => `<option value="${esc(p.id)}"${v && v.pelangganId === p.id ? ' selected' : ''}>${esc(p.nama)}</option>`).join('')}<option value="__baru">+ Pelanggan baru…</option></select></div>
-      <div class="field"><label for="invFJenis">Jenis pesanan</label><select id="invFJenis"><option value="pre-order">Pre-order</option><option value="korporat"${v && v.jenis === 'korporat' ? ' selected' : ''}>Korporat / acara</option></select></div>
+      <div class="field"><label for="invFJenis">Jenis pelanggan</label><select id="invFJenis"><option value="pre-order">Pelanggan umum</option><option value="korporat"${v && v.jenis === 'korporat' ? ' selected' : ''}>Perusahaan / instansi</option></select></div>
     </div>
     <div id="invFPelBaru" style="display:none" class="card flat-m">${invPelangganFields(null, 'invN')}</div>
     <div class="field"><label for="invFPerihal">Perihal / kegiatan</label><input id="invFPerihal" value="${esc(v ? v.perihal || '' : '')}" placeholder="Contoh: Site Visit HMTM UP"></div>
@@ -4519,7 +4573,7 @@ function invDetail(id) {
     ${i.status !== 'batal' ? `<div class="detail-row strong"><span>Sisa tagihan</span><span${i.sisa ? ' class="keu-out"' : ''}>${keuRp(i.sisa)}</span></div>` : `<div class="detail-row"><span>Dibatalkan</span><span>${esc(i.batal.alasan || '')}</span></div>`}
     ${i.catatan ? `<p class="hint" style="margin-top:10px">Catatan: ${esc(i.catatan)}</p>` : ''}
     <h3 class="card-title" style="margin:16px 0 4px">Pembayaran</h3>${pays || '<div class="muted" style="font-size:13px">Belum ada pembayaran.</div>'}
-    <p class="hint" style="margin-top:6px">Setiap pembayaran otomatis tercatat sebagai pemasukan di Keuangan (kategori ${i.jenis === 'korporat' ? 'Pesanan korporat/acara' : 'Pre-order'}).</p>
+    <p class="hint" style="margin-top:6px">Setiap pembayaran otomatis tercatat sebagai pemasukan di Keuangan (kategori Pesanan).</p>
     <div class="inv-acts">
       ${bisaBayar ? `<button class="btn" type="button" data-inv-act="bayar" data-id="${esc(i.id)}">Catat pembayaran</button>` : ''}
       <button class="btn secondary" type="button" data-inv-act="unduh" data-format="pdf" data-id="${esc(i.id)}"><svg class="ic"><use href="#i-download"/></svg>PDF</button>

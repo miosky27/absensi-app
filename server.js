@@ -1014,6 +1014,7 @@ function hashPassword(pw) {
 
 const { buildXlsx, tulisZipStream, XLSX_STYLE } = require('./lib/xlsx-write');
 const keu = require('./lib/keuangan');
+const financeImport = require('./lib/finance-import');
 const hpp = require('./lib/hpp');
 const invoice = require('./lib/invoice');
 const invoiceDok = require('./lib/invoice-dok');
@@ -3347,8 +3348,18 @@ function reasonLabelAbsen(reason) {
           trx: data.trx,
           perluDicatat: keu.itemPerluDicatat(data, kasbonList, locks),
           piutangKaryawan: keu.piutangKaryawan(kasbonList, readJSON(KASBON_PAYMENTS_FILE)),
-          kategori: { masuk: keu.KATEGORI_MASUK, keluar: keu.KATEGORI_KELUAR, metode: keu.METODE_BAYAR },
+          kategori: { masuk: keu.MANUAL_MASUK, keluar: keu.KATEGORI_KELUAR, metode: keu.METODE_BAYAR, lokasi: keu.LOKASI, divisi: keu.DIVISI },
         });
+      }
+      if (['/api/keuangan/import/preview','/api/keuangan/import/commit'].includes(pathName) && req.method === 'POST') {
+        try {
+          const body = JSON.parse((await readBody(req, 5*1024*1024)).toString('utf8'));
+          data=readJSON(KEUANGAN_FILE);
+          if(pathName.endsWith('/preview')) return sendJSON(res,200,financeImport.preview(body,data));
+          const count=financeImport.commit(body,data);
+          writeJSON(KEUANGAN_FILE,data);
+          return sendJSON(res,200,{ok:true,count});
+        } catch(e) { return sendJSON(res,400,{error:e.message}); }
       }
       if (pathName === '/api/keuangan/laporan' && req.method === 'GET') {
         const from = url.searchParams.get('from'), to = url.searchParams.get('to');
