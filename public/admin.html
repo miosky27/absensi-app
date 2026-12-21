@@ -475,6 +475,10 @@
  .notif-dropdown{top:68px}.dash-hero{margin:0 0 16px;border-radius:16px}.dash-hero img{display:none}
 }
 
+#hubPosWorkspace{margin-top:12px;min-width:0}
+#hubPosFrame{display:block;width:100%;height:calc(100vh - 180px);height:calc(100dvh - 180px);min-height:480px;border:1px solid var(--line-2);border-radius:16px;background:var(--card)}
+.nav-module-links button[aria-pressed="true"]{background:var(--plum);color:white;border-color:var(--plum)}
+@media(max-width:860px){#hubPosFrame{height:calc(100dvh - 190px);min-height:420px}.nav-module-links{gap:6px}.nav-module-links button{font-size:12px;padding:8px 12px}}
 </style></head>
 <body>
 
@@ -543,9 +547,9 @@
         <section class="nav-group" aria-label="Operasional"><h3>Operasional</h3>
 
           <button type="button" class="side-item" data-page="penjualan"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span>Penjualan & Kasir</span></button>
-          <button type="button" class="side-item" data-pos-open="dapur" hidden><svg class="ic" aria-hidden="true"><use href="#i-factory"/></svg><span>Produksi</span></button>
-          <button type="button" class="side-item" data-pos-open="stok" hidden><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg><span>Persediaan</span></button>
-          <button type="button" class="side-item" data-pos-open="operasi" hidden><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg><span>Distribusi</span></button>
+          <button type="button" class="side-item" data-page="produksi" data-pos-dependent hidden><svg class="ic" aria-hidden="true"><use href="#i-factory"/></svg><span>Produksi</span></button>
+          <button type="button" class="side-item" data-page="persediaan" data-pos-dependent hidden><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg><span>Persediaan</span></button>
+          <button type="button" class="side-item" data-page="distribusi" data-pos-dependent hidden><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg><span>Distribusi</span></button>
           <button type="button" class="side-item" data-page="invoice"><svg class="ic" aria-hidden="true"><use href="#i-invoice"/></svg><span>Pesanan & Invoice</span><span class="side-badge" id="sideBadgeInv"></span></button>
         </section>
         <section class="nav-group" aria-label="Keuangan"><h3>Keuangan</h3>
@@ -929,12 +933,15 @@
         <div id="keuBody"><div class="empty">Memuat…</div></div>
       </div>
 
+<div id="page-produksi" class="page" style="display:none"><div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Produksi</h2><div class="page-sub">Rencana produksi, pemakaian bahan dan pesanan dapur</div></div></div></div><div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="operasi:production" hidden>Rencana & produksi</button><button type="button" class="btn secondary" data-pos-open="dapur" hidden>Pesanan dapur</button></div></div>
+<div id="page-persediaan" class="page" style="display:none"><div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Persediaan</h2><div class="page-sub">Stok bahan baku, barang jadi, per outlet, opname dan kerugian</div></div></div></div><div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="operasi:inventory" hidden>Bahan baku & barang jadi</button><button type="button" class="btn secondary" data-pos-open="stok" hidden>Stok outlet & waste</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur</button></div></div>
+<div id="page-distribusi" class="page" style="display:none"><div class="page-head"><div class="title-wrap"><div><h2 class="page-title">Distribusi</h2><div class="page-sub">Pengiriman dari central kitchen ke outlet dan counter</div></div></div></div><div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="operasi:distribution" hidden>Pengiriman & penerimaan</button></div></div>
       <div id="page-penjualan" class="page" style="display:none">
         <div class="page-head">
           <div class="title-wrap"><div><h2 class="page-title">Penjualan &amp; Kasir</h2><div class="page-sub">Diambil otomatis dari aplikasi kasir, ditambah pembayaran invoice</div></div></div>
           <div class="page-head-actions"><button class="btn secondary" type="button" data-pj-exp="csv"><svg class="ic"><use href="#i-download"/></svg>CSV</button><button class="btn secondary" type="button" data-pj-exp="xlsx"><svg class="ic"><use href="#i-download"/></svg>Excel</button></div>
         </div>
-        <div class="card nav-module-links" data-pos-open-group><button type="button" class="btn secondary" data-pos-open="kasir" hidden>Buka Kasir</button><button type="button" class="btn secondary" data-pos-open="produk" hidden>Produk &amp; harga</button><button type="button" class="btn secondary" data-pos-open="promo" hidden>Promo</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur &amp; waste</button></div><div id="pjBody"><div class="empty">Memuat…</div></div>
+        <div class="card nav-module-links" data-pos-open-group><button type="button" class="btn secondary" data-pos-native="penjualan" hidden>Ringkasan penjualan</button><button type="button" class="btn secondary" data-pos-open="kasir" hidden>Terminal kasir</button><button type="button" class="btn secondary" data-pos-open="produk" hidden>Produk &amp; harga</button><button type="button" class="btn secondary" data-pos-open="promo" hidden>Promo</button><button type="button" class="btn secondary" data-pos-open="laporan" hidden>Laporan POS</button><button type="button" class="btn secondary" data-pos-open="retur" hidden>Retur &amp; waste</button></div><div id="pjBody"><div class="empty">Memuat…</div></div>
       </div>
 
       <div id="page-invoice" class="page" style="display:none">
@@ -947,7 +954,7 @@
           <div class="tab" data-invtab="pelanggan">Pelanggan</div>
           <div class="tab" data-invtab="profil">Kop Invoice</div>
         </div>
-        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-open="pesanan" hidden>Pesanan POS</button><button type="button" class="btn secondary" data-pos-open="wa" hidden>Pesanan WhatsApp</button></div><div id="invBody"><div class="empty">Memuat…</div></div>
+        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="invoice" hidden>Invoice &amp; pelanggan</button><button type="button" class="btn secondary" data-pos-open="pesanan" hidden>Pesanan POS</button><button type="button" class="btn secondary" data-pos-open="wa" hidden>Pesanan WhatsApp</button></div><div id="invBody"><div class="empty">Memuat…</div></div>
       </div>
 
       <div id="page-hpp" class="page" style="display:none">
@@ -1022,7 +1029,8 @@
             <button class="btn" id="saveCfgBtn">Simpan Pengaturan</button>
           </div>
         </div>
-        <div class="settings-grid">
+        <div class="card nav-module-links"><button type="button" class="btn secondary" data-pos-native="setting" hidden>Pengaturan manajemen</button><button type="button" class="btn secondary" data-pos-open="setelan" hidden>Pengaturan POS</button></div>
+        <div class="settings-grid" id="hubNativeSettings">
           <div class="card">
             <div class="card-head"><h3 class="card-title"><span class="desk-only">Lokasi Kantor/Cabang &amp; Shift</span><span class="mob-only">Lokasi &amp; Shift</span></h3><button class="btn secondary small" id="addLocBtn" type="button"><svg class="ic" style="width:15px;height:15px"><use href="#i-plus"/></svg>Tambah Lokasi</button></div>
             <div class="hint" style="margin:-6px 0 14px">Karyawan hanya bisa absen di dalam radius GPS lokasi. Perubahan lokasi langsung tersimpan.</div>
@@ -1061,6 +1069,10 @@
         </div>
       </div>
 
+      <section id="hubPosWorkspace" hidden aria-label="Modul operasional">
+        <div id="hubPosLoading" class="card" role="status">Memuat modul…</div>
+        <iframe id="hubPosFrame" title="Modul operasional Erly's Hub" hidden></iframe>
+      </section>
     </main>
   </div>
 </div>
@@ -1358,6 +1370,7 @@ document.getElementById('pwInput').addEventListener('keydown', (e) => {
 });
 
 function keluarAdmin() {
+  if(typeof resetHubPos==='function')resetHubPos();
   if(navMobile.matches) setNav(false);
   if (token) fetch('/api/logout', { method: 'POST', headers: authHeaders() }).catch(() => {});
   localStorage.removeItem('absensi_admin_token');
@@ -1706,7 +1719,7 @@ document.addEventListener('keydown',e=>{
   }
 });
 setNav(navMobile.matches?false:navDesktopOpen);
-const PAGES = ['dashboard','bisnis','keuangan','penjualan','invoice','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting'];
+const PAGES = ['produksi','persediaan','distribusi','dashboard','bisnis','keuangan','penjualan','invoice','hpp','pegawai','ijincuti','gaji','absensi','kasbon','jadwal','setting'];
 function goPage(page) {
   if (!PAGES.includes(page)) return;
   document.querySelectorAll('.side-item[data-page]').forEach(t => {
@@ -1719,6 +1732,7 @@ function goPage(page) {
   PAGES.forEach((name) => { document.getElementById('page-' + name).style.display = (name === page) ? 'block' : 'none'; });
   document.body.classList.toggle('on-dashboard', page === 'dashboard');
   window.scrollTo(0, 0);
+  if (typeof hubPosPageChanged === 'function') hubPosPageChanged(page);
   if (page === 'dashboard') loadDashboard();
   if (page === 'ijincuti') loadLeaves();
   if (page === 'kasbon') loadKasbon();
@@ -4781,6 +4795,7 @@ function invBadgeRefresh() { if (!token) return; hubApi('/api/invoice').then((d)
 invBadgeRefresh();
 </script>
 <script src="/business.js"></script>
+<script src="/hub-operations.js"></script>
 <script src="/security-ui.js"></script>
 </body>
 </html>

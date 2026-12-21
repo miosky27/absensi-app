@@ -225,6 +225,22 @@ body,button,input,select,textarea{font-family:"Plus Jakarta Sans",system-ui,-app
 .login .login-card .go{border:0;cursor:pointer;margin-top:23px;height:51px;border-radius:11px;font-size:15px}.login .login-card .err{margin-top:14px}
 @media(max-width:480px){.login .login-panel{padding:24px 20px}.login .login-card{padding:25px 20px;border-radius:16px}.login .login-back{margin-bottom:21px}}
 </style>
+<style>
+/* Management embedding: retain actions, remove the separate POS shell. */
+body.hub-embedded{font-family:"Plus Jakarta Sans",system-ui,sans-serif;--sf:#fff;--line:#e6dbcf;--r:16px;background:#f7f1e8}
+body.hub-embedded .app{display:block;height:100vh;height:100dvh}
+body.hub-embedded #nav{display:none!important}
+body.hub-embedded .main{height:100vh;height:100dvh}
+body.hub-embedded #top{height:auto;min-height:56px;flex-wrap:wrap;gap:8px;padding:10px 14px;position:relative}
+body.hub-embedded #top h1{font-size:15px}
+body.hub-embedded #top .dt{display:none}
+body.hub-embedded .pad{padding:14px}
+body.hub-embedded .card{max-width:100%;overflow-x:auto}
+body.hub-embedded .toprow{flex-wrap:wrap}
+body.hub-embedded .btn{white-space:normal;min-height:36px}
+body.hub-embedded .view{min-width:0;overscroll-behavior:contain}
+@media(max-width:700px){body.hub-embedded #top{padding:8px;gap:6px}body.hub-embedded #top h1 small{display:none}body.hub-embedded .pad{padding:10px}body.hub-embedded .g2{grid-template-columns:1fr}body.hub-embedded .toprow>.sp{display:none}body.hub-embedded .chip{font-size:11px;padding:6px 8px}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -370,6 +386,20 @@ function closeModal(){if(ON.lock)return;$('#ov').classList.remove('on');P=null;D
 $('#ov').addEventListener('mousedown',e=>{if(e.target.id==='ov')closeModal()});
 
 /* ================= RENDER ================= */
+const embeddedQuery=new URLSearchParams(location.search);
+const HUB_EMBED=embeddedQuery.get('hub')==='1'&&embeddedQuery.get('embed')==='1'&&window.parent!==window;
+let hubLastView='';
+let hubOpsScope=['production','inventory','distribution'].includes(embeddedQuery.get('scope'))?embeddedQuery.get('scope'):'';
+if(HUB_EMBED)document.body.classList.add('hub-embedded');
+function hubEmbedNotify(type){if(HUB_EMBED)window.parent.postMessage({type:'erlys-hub:'+type},location.origin)}
+window.addEventListener('message',e=>{
+ if(!HUB_EMBED||e.source!==window.parent||e.origin!==location.origin||e.data?.type!=='erlys-hub:view'||!ON.user||ON.user.role!=='Owner')return;
+ const view=e.data.view,scope=e.data.scope;
+ if(!Object.hasOwn(VIEWS,view)||!isAllowed(view))return;
+ if($('#ov').classList.contains('on'))closeModal();
+ hubOpsScope=['production','inventory','distribution'].includes(scope)?scope:'';
+ hubLastView=view;S.view=view;if(view==='operasi'){OP.data=null;OP.error='';}render();$('#view').scrollTop=0;
+});
 const NAV=[['kasir','🛍️','Kasir'],['pesanan','📋','Pesanan'],['dapur','🏭','Central Kitchen'],['operasi','📦','Bahan & Distribusi'],['wa','💬','WhatsApp'],['stok','📦','Stok'],['retur','🔄','Retur'],['laporan','📊','Laporan'],['produk','🏷️','Produk'],['promo','🎉','Promo'],['setelan','⚙️','Setelan']];
 const activeOrders=()=>S.orders.filter(o=>o.status==='open'&&(S.role==='Owner'||S.role==='Produksi'||o.out===S.out));
 function renderNav(){
@@ -378,14 +408,14 @@ function renderNav(){
 }
 function renderTop(){
   const T={operasi:['Bahan & Distribusi','Bahan baku, produksi, pengiriman dan penerimaan'],kasir:['Kasir','Jual langsung atau buat pesanan pelanggan'],pesanan:['Pesanan Pelanggan','Pre-order, DP & pelunasan'],dapur:['Central Kitchen','Rekap produksi & status pesanan'],stok:['Stok Toko','Stok siap jual per toko'],laporan:['Laporan','Penjualan, waste, retur & shift'],setelan:['Setelan','Toko, pajak, karyawan & struk'],retur:['Retur','Retur pelanggan & ke central kitchen'],hpp:['Harga Pokok (HPP)','Dasar nilai waste, retur & laba'],promo:['Promo','Promo otomatis di kasir semua toko'],produk:['Produk','Produk, harga pokok, supplier & penitip'],wa:['Pesanan WhatsApp','Pesan pelanggan yang masuk ke nomor WhatsApp Business']};
-  const [a,b]=T[S.view],d=new Date();
-  $('#top').innerHTML=`${ON.hub?'<a href="/admin.html" class="chip" style="text-decoration:none">← Erly’s Hub</a>':''}<div><h1>${a}<small>${b}</small></h1></div><div class="sp"></div>
-  ${syncChip()}${['Produksi','Gudang'].includes(S.role)?'':prnChip()}
-  ${['Produksi','Gudang'].includes(S.role)?`<span class="chip">🏭 ${esc(lockKK()?KIT[lockKK()].n:'Central Kitchen')}</span>`:S.role==='Owner'?`<button class="chip" style="background:var(--acc-l);color:#702464" data-a="outpick">🏪 ${esc(oname(S.out))} ▾</button>`:`<span class="chip" style="background:var(--acc-l);color:#702464">🏪 ${esc(oname(S.out))}</span>`}
-  ${shiftChip()}<span class="chip dt">${d.toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short'})} · ${pad(d.getHours())}:${pad(d.getMinutes())}</span>
+  const [a,b]=HUB_EMBED&&S.view==='operasi'&&hubOpsScope?({production:['Rencana & produksi','Target, hasil dan pemakaian bahan'],inventory:['Stok dapur','Bahan baku, hasil jadi, minimum dan opname'],distribution:['Pengiriman & penerimaan','Pergerakan produk antar lokasi']}[hubOpsScope]||T[S.view]):T[S.view],d=new Date();
+  $('#top').innerHTML=`${ON.hub&&!HUB_EMBED?'<a href="/admin.html" class="chip" style="text-decoration:none">← Erly’s Hub</a>':''}<div><h1>${a}<small>${b}</small></h1></div><div class="sp"></div>
+  ${syncChip()}${HUB_EMBED&&S.view!=='kasir'?'':['Produksi','Gudang'].includes(S.role)?'':prnChip()}
+  ${['Produksi','Gudang'].includes(S.role)?`<span class="chip">🏭 ${esc(lockKK()?KIT[lockKK()].n:'Central Kitchen')}</span>`:S.role==='Owner'&&(!HUB_EMBED||['kasir','stok','retur','pesanan'].includes(S.view))?`<button class="chip" style="background:var(--acc-l);color:#702464" data-a="outpick">🏪 ${esc(oname(S.out))} ▾</button>`:S.role==='Owner'?'':`<span class="chip" style="background:var(--acc-l);color:#702464">🏪 ${esc(oname(S.out))}</span>`}
+  ${!HUB_EMBED||S.view==='kasir'?shiftChip():''}<span class="chip dt">${d.toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short'})} · ${pad(d.getHours())}:${pad(d.getMinutes())}</span>
 `;
 }
-function render(){for(const o of S.cfg.outlets||[])S.stock[o.id]=S.stock[o.id]||{};if(ON.strict&&S.role==='Owner'&&!(S.cfg.outlets||[]).some(o=>o.id===S.out))S.out=S.cfg.outlets[0]?.id||'';if(S.view!=='kasir')document.body.classList.remove('cart-open');if(!S.products)S.products=ON.on?[]:DEF_PR.map(rowToObj);['suppliers','recv','supret','suppay','shifts','promos'].forEach(k=>{if(!S[k])S[k]=[]});rebuildPR(S.products,S.stock);if(S.view==='hpp'){S.view='produk';S.ptab='hpp'}if(!isAllowed(S.view))S.view=S.role==='Produksi'?'dapur':S.role==='Gudang'?'operasi':'kasir';renderNav();renderTop();$('#view').innerHTML=VIEWS[S.view]();if(S.view==='kasir'&&$('#grid')){renderGrid();renderCart()}if(S.view==='operasi'&&OP.data===null&&!OP.loading&&ON.user)loadOperations()}
+function render(){for(const o of S.cfg.outlets||[])S.stock[o.id]=S.stock[o.id]||{};if(ON.strict&&S.role==='Owner'&&!(S.cfg.outlets||[]).some(o=>o.id===S.out))S.out=S.cfg.outlets[0]?.id||'';if(S.view!=='kasir')document.body.classList.remove('cart-open');if(!S.products)S.products=ON.on?[]:DEF_PR.map(rowToObj);['suppliers','recv','supret','suppay','shifts','promos'].forEach(k=>{if(!S[k])S[k]=[]});rebuildPR(S.products,S.stock);if(S.view==='hpp'){S.view='produk';S.ptab='hpp'}if(!isAllowed(S.view))S.view=S.role==='Produksi'?'dapur':S.role==='Gudang'?'operasi':'kasir';if(HUB_EMBED&&ON.user&&hubLastView!==S.view){if(hubLastView)window.parent.postMessage({type:'erlys-hub:navigate',view:S.view},location.origin);hubLastView=S.view;}renderNav();renderTop();$('#view').innerHTML=VIEWS[S.view]();if(S.view==='kasir'&&$('#grid')){renderGrid();renderCart()}if(S.view==='operasi'&&OP.data===null&&!OP.loading&&ON.user)loadOperations()}
 
 /* ---- Kasir ---- */
 function vKasir(){return `<div class="kasir"><div class="menu"><div class="sbar"><div class="search">🔍<input id="q" placeholder="Cari produk… (mis. lemper, croissant)" value="${esc(S.q)}" oninput="S.q=this.value;renderGrid()"></div></div><div class="cats">${CATS.map(c=>`<button class="cat ${S.cat===c.id?'on':''}" data-a="cat" data-v="${c.id}">${c.e} ${c.n}</button>`).join('')}</div><div class="grid" id="grid"></div></div><div class="cart" id="cart"></div><button class="cbar" id="cbar" data-a="cartopen"></button></div>`}
@@ -452,8 +482,9 @@ function vDapur(){
 /* ---- Stok ---- */
 function wLoc(w){return w.where==='ck'?KIT[w.out].n:oname(w.out)}
 function vStok(){
-  if(ON.strict&&!S.cfg.outlets.some(o=>o.id===S.out&&o.hubLocation))return '<div class="pad"><div class="card cd">Pilih outlet yang sudah dihubungkan.</div></div>';
   const outs=S.role==='Owner'?S.cfg.outlets:S.cfg.outlets.filter(o=>o.id===S.out),ready=PR_RAW.filter(r=>!r[7]).map(r=>PR[r[0]]);
+  if(!ready.length)return `<div class="pad"><div class="card cd" style="padding:24px"><h3>Belum ada produk siap jual</h3><p class="sm" style="margin:9px 0 14px">Tambahkan produk aktif pada master produk atau hubungkan resep HPP terlebih dahulu. Stok akan muncul setelah penerimaan atau produksi dan distribusi tercatat.</p>${S.role==='Owner'?'<button class="btn p" data-a="nav" data-v="produk">Kelola produk</button>':''}</div></div>`;
+  if(ON.strict&&!S.cfg.outlets.some(o=>o.id===S.out&&o.hubLocation))return '<div class="pad"><div class="card cd">Belum ada outlet terhubung. Hubungkan lokasi pada master outlet di Manajemen.</div></div>';
   const lowN=outs.reduce((s,o)=>s+ready.filter(p=>S.stock[o.id][p.id]<=LOW).length,0);
   const wl=S.waste.filter(w=>S.role==='Owner'||(w.where==='toko'&&w.out===S.out)).sort((a,b)=>b.at-a.at);
   const wt=wl.filter(w=>dk(w.at)===addD(0)).reduce((s,w)=>s+w.val,0);
@@ -627,7 +658,7 @@ function drawStk(){
 
 /* ================= EVENTS ================= */
 const H={
-  nav:d=>{S.view=d.v;render()},cat:d=>{S.cat=d.v;S.view='kasir';render()},add:d=>addToCart(d.v),
+  nav:d=>{if(HUB_EMBED&&d.v==='produk'){window.parent.postMessage({type:'erlys-hub:navigate',view:'produk'},location.origin);return;}S.view=d.v;render()},cat:d=>{S.cat=d.v;S.view='kasir';render()},add:d=>addToCart(d.v),
   qp:d=>setQty(+d.v,1),qm:d=>setQty(+d.v,-1),qbig:d=>setQty(+d.v,10),
   mode:d=>{const k=S.cart;if(d.v==='retail'&&k.mode==='order'){const before=k.items.length;k.items=k.items.filter(i=>!PR[i.id].po);k.items.forEach(i=>{i.qty=Math.min(i.qty,Math.max(0,S.stock[S.out][i.id]))});k.items=k.items.filter(i=>i.qty>0);if(k.items.length<before)toast('Beberapa produk dihapus (hanya untuk pesanan / stok kurang)')}k.mode=d.v;save();render()},
   clear:()=>{S.cart.items=[];S.cart.disc=null;save();renderCart()},
@@ -838,23 +869,24 @@ function loginScreen(err){
   $('#posLoginForm').addEventListener('submit',ev=>{ev.preventDefault();H.lgok()});
   $('#lg_show').addEventListener('click',()=>{const f=$('#lg_pw'),show=f.type==='password';f.type=show?'text':'password';$('#lg_show').textContent=show?'Sembunyi':'Lihat';$('#lg_show').setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password')});
 }
-function logout(expired){if(ON.hub){location.replace('/admin.html');return;}try{localStorage.removeItem('erlyshub_pos_v1_kasirku_tok')}catch(e){}ON.tok=null;ON.user=null;clearInterval(ON.poll);location.reload()}
+function logout(expired){if(HUB_EMBED){clearInterval(ON.poll);clearTimeout(ON.timer);ON.tok=null;ON.user=null;hubEmbedNotify('expired');return;}if(ON.hub){location.replace('/admin.html');return;}try{localStorage.removeItem('erlyshub_pos_v1_kasirku_tok')}catch(e){}ON.tok=null;ON.user=null;clearInterval(ON.poll);location.reload()}
 async function startOnline(user){
   ON.user=user;$('#login').classList.add('on');$('#login').innerHTML='<div class="in"><h1>Memuat data server…</h1></div>';
   S=blankState();S.role=user.role;S.out=user.out||'t1';S.kk=user.kk||'KB';S.view=user.role==='Produksi'?'dapur':'kasir';const requested=new URLSearchParams(location.search).get('view');if(requested&&VIEWS[requested]&&isAllowed(requested))S.view=requested;
   try{const q=JSON.parse(localStorage.getItem(batchKey())||'[]');if(Array.isArray(q))ON.q=q.filter(x=>x.batchId&&Array.isArray(x.ops));const old=JSON.parse(localStorage.getItem('erlyshub_pos_v1_kasirku_q:'+user.id)||'[]');if(Array.isArray(old)&&old.length){ON.q.push({batchId:crypto.randomUUID(),ops:old});persistQueue();localStorage.removeItem('erlyshub_pos_v1_kasirku_q:'+user.id)}}catch(e){}
   try{const r=await api('/api/pull?since=0');applyPull(r);ON.snap.cfg=ON.snap.cfg||'';
-    if(user.role==='Owner'&&!r.changes.some(c=>c.col==='cfg'))ON.snap.cfg='';}catch(e){ON.err=e.message;$('#login').innerHTML='<div class="in"><h1>Data belum tersedia</h1><p>Sinkronisasi gagal. Tidak ada perubahan dikirim.</p><button class="go" onclick="location.reload()">Coba lagi</button></div>';return;}
+    if(user.role==='Owner'&&!r.changes.some(c=>c.col==='cfg'))ON.snap.cfg='';}catch(e){ON.err=e.message;hubEmbedNotify('error');$('#login').innerHTML='<div class="in"><h1>Data belum tersedia</h1><p>Sinkronisasi gagal. Tidak ada perubahan dikirim.</p><button class="go" onclick="location.reload()">Coba lagi</button></div>';return;}
   for(const col of SCOLS){ON.snap[col]=ON.snap[col]||{};}
   if(user.role!=='Owner')ON.snap.cfg=JSON.stringify(S.cfg);
-  $('#login').classList.remove('on');render();syncSoon();ON.poll=setInterval(syncNow,3000);if(user.role==='Owner')loadUsers();
+  if(HUB_EMBED&&user.role!=='Owner'){hubEmbedNotify('expired');return;}
+  $('#login').classList.remove('on');render();hubEmbedNotify('ready');syncSoon();ON.poll=setInterval(syncNow,3000);if(user.role==='Owner')loadUsers();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
 }
 async function bootOnline(){
   ON.on=true;ON.hub=new URLSearchParams(location.search).get('hub')==='1';try{ON.tok=localStorage.getItem(ON.hub?'absensi_admin_token':'erlyshub_pos_v1_kasirku_tok')}catch(e){}
-  if(ON.hub&&!ON.tok){location.replace('/admin.html');return;}
+  if(ON.hub&&!ON.tok){if(HUB_EMBED)hubEmbedNotify('expired');else location.replace('/admin.html');return;}
   S=blankState();renderNav();renderTop();$('#view').innerHTML='<div class="pad" style="color:var(--mut)">Memuat…</div>';
-  if(ON.tok){try{const me=await api('/api/me');return startOnline(me)}catch(e){ON.tok=null;if(ON.hub){location.replace('/admin.html');return;}}}
+  if(ON.tok){try{const me=await api('/api/me');return startOnline(me)}catch(e){ON.tok=null;if(ON.hub){if(HUB_EMBED)hubEmbedNotify('expired');else location.replace('/admin.html');return;}}}
   loginScreen('');
 }
 /* ---- WhatsApp inbox ---- */
@@ -1326,10 +1358,12 @@ function vOperasi(){
  const d=OP.data;if(!d)return '<div class="pad"><div class="card cd">Memuat persediaan…</div></div>';
  const rows=(a,f)=>a.map(f).join('')||'<div class="sm" style="color:var(--mut)">Belum ada data.</div>';
  const item=(name,qty,unit='')=>`<div class="row between" style="padding:7px 0;border-bottom:1px solid var(--line)"><span>${esc(name)}</span><b>${Number(qty||0).toLocaleString('id-ID')} ${esc(unit)}</b></div>`;
- const kitchens=d.kitchens.map(k=>`<div class="card cd" style="margin-bottom:12px"><h3>${esc(KIT[k].n)}</h3><div class="row wrap" style="flex-wrap:wrap;margin-bottom:12px">${['plan','raw-in','raw-waste','produce','produce-order','finished-waste','dispatch','minimum','raw-count','finished-count'].filter(a=>!['plan','produce','produce-order'].includes(a)||S.role!=='Gudang').filter(a=>!['minimum','raw-count','finished-count'].includes(a)||['Owner','Gudang'].includes(S.role)).map(a=>`<button class="btn ${a==='produce'?'p':''}" data-a="opform" data-v="${a}" data-k="${k}">${opLabel[a]}</button>`).join('')}</div><div class="g2"><div><h4>Bahan baku</h4>${rows(d.materials,m=>item(m.name+((d.minimum||{})[k+':'+m.id]>0&&Number(d.raw[k+':'+m.id]||0)<=(d.minimum||{})[k+':'+m.id]?' · Stok rendah':''),d.raw[k+':'+m.id],m.unit))}</div><div><h4>Hasil jadi siap kirim</h4>${rows(d.products.filter(p=>p.kitchen===k&&!p.po),p=>item(p.name,d.finished[k+':'+p.id],'pcs'))}</div></div><h4 style="margin-top:12px">Target retail hari ini</h4>${rows((d.plans||[]).filter(p=>p.kitchen===k),p=>item(p.name+' · target '+p.target,p.actual,'pcs tercatat'))}</div>`).join('');
+ const sc=HUB_EMBED?hubOpsScope:'';
+ const actions=sc==='production'?['plan','produce','produce-order']:sc==='inventory'?['raw-in','raw-waste','finished-waste','minimum','raw-count','finished-count']:sc==='distribution'?['dispatch']:['plan','raw-in','raw-waste','produce','produce-order','finished-waste','dispatch','minimum','raw-count','finished-count'];
+ const kitchens=d.kitchens.map(k=>`<div class="card cd" style="margin-bottom:12px"><h3>${esc(KIT[k].n)}</h3><div class="row wrap" style="flex-wrap:wrap;margin-bottom:12px">${actions.filter(a=>!['plan','produce','produce-order'].includes(a)||S.role!=='Gudang').filter(a=>!['minimum','raw-count','finished-count'].includes(a)||['Owner','Gudang'].includes(S.role)).map(a=>`<button class="btn ${a==='produce'?'p':''}" data-a="opform" data-v="${a}" data-k="${k}">${opLabel[a]}</button>`).join('')}</div>${sc!=='production'?`<div class="g2"><div><h4>Bahan baku</h4>${rows(d.materials,m=>item(m.name+((d.minimum||{})[k+':'+m.id]>0?' · Min '+(d.minimum||{})[k+':'+m.id]:'')+((d.minimum||{})[k+':'+m.id]>0&&Number(d.raw[k+':'+m.id]||0)<=(d.minimum||{})[k+':'+m.id]?' · Stok rendah':''),d.raw[k+':'+m.id],m.unit))}</div><div><h4>Hasil jadi siap kirim</h4>${rows(d.products.filter(p=>p.kitchen===k&&!p.po),p=>item(p.name,d.finished[k+':'+p.id],'pcs'))}</div></div>`:''}${sc==='production'||!sc?`<h4 style="margin-top:12px">Target retail hari ini</h4>${rows((d.plans||[]).filter(p=>p.kitchen===k),p=>item(p.name+' · target '+p.target,p.actual,'pcs tercatat'))}`:''}</div>`).join('');
  const shipments=rows(d.shipments.slice().reverse(),x=>`<div class="card cd" style="margin-bottom:8px"><div class="row between"><b>${esc(x.name)} · ${x.qty} pcs</b><span class="bd ${x.status==='received'?'lunas':'gray'}">${{sent:'Dalam pengiriman',received:'Diterima',cancelled:'Dibatalkan'}[x.status]}</span></div><div class="sm">${esc(KIT[x.kitchen].s)} → ${esc(x.outletName)} · ${dLabel(dk(x.at))}</div>${x.status==='sent'&&(['Owner','Kasir','SPV'].includes(S.role))?`<button class="btn p" style="margin-top:6px" data-a="opship" data-v="receive" data-id="${esc(x.id)}">Terima kiriman</button>`:''}${x.status==='sent'&&d.kitchens.includes(x.kitchen)?`<button class="btn d" style="margin-top:6px" data-a="opship" data-v="cancel-dispatch" data-id="${esc(x.id)}">Batalkan kiriman</button>`:''}</div>`);
- const recent=rows(d.events,x=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(opLabel[x.action]||x.action)} · ${esc(x.name||'')}</b><div class="sm">${esc(x.by)} · ${dLabel(dk(x.at))} ${fT(x.at)}</div></div><b>${x.qty||''} ${esc(x.unit||'pcs')}</b></div>`);
- return `<div class="pad"><div class="toprow"><div class="sp"></div><button class="btn" data-a="oprefresh">Muat ulang</button></div>${OP.error?`<div class="note">${esc(OP.error)}</div>`:''}${OP.pending?'<div class="note">Ada transaksi belum terkonfirmasi. <button class="btn" data-a="opretry">Kirim ulang transaksi yang sama</button></div>':''}${kitchens}<h3 style="margin:16px 0 8px">Pengiriman</h3>${shipments}<div class="card cd" style="margin-top:12px"><h3>Riwayat operasional</h3>${recent}</div></div>`;
+ const recent=rows(d.events.filter(x=>!sc||actions.includes(x.action)||(sc==='distribution'&&['receive','cancel-dispatch'].includes(x.action))),x=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(opLabel[x.action]||x.action)} · ${esc(x.name||'')}</b><div class="sm">${esc(x.by)} · ${dLabel(dk(x.at))} ${fT(x.at)}</div></div><b>${x.qty||''} ${esc(x.unit||'pcs')}</b></div>`);
+ return `<div class="pad"><div class="toprow"><div class="sp"></div><button class="btn" data-a="oprefresh">Muat ulang</button></div>${OP.error?`<div class="note">${esc(OP.error)}</div>`:''}${OP.pending?'<div class="note">Ada transaksi belum terkonfirmasi. <button class="btn" data-a="opretry">Kirim ulang transaksi yang sama</button></div>':''}${sc==='inventory'&&!d.materials.length&&!d.products.length?'<div class="card cd" style="margin-bottom:12px"><h3>Persediaan belum disiapkan</h3><p class="sm">Tambahkan bahan baku melalui HPP &amp; Resep, lalu hubungkan resep dengan produk. Tidak ada stok contoh.</p></div>':''}${kitchens}${sc==='distribution'||!sc?`<h3 style="margin:16px 0 8px">Pengiriman</h3>${shipments}`:''}<div class="card cd" style="margin-top:12px"><h3>Riwayat operasional</h3>${recent}</div></div>`;
 }
 function opForm(action,k,shipmentId){
  if(OP.pending){toast('Selesaikan transaksi tertunda dahulu.');return}
@@ -1361,7 +1395,7 @@ Object.assign(H,{oprefresh:()=>loadOperations(),opform:d=>opForm(d.v,d.k),opship
 }});
 S=blankState(); ON.on=true; render();
 $('#login').innerHTML='<div class="in"><h1>Menghubungkan ke POS…</h1><p>Data hanya tersedia setelah koneksi server berhasil.</p></div>';$('#login').classList.add('on');
-fetch('/pos/api/ping').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.app==='kasirku')return bootOnline();throw Error('POS belum tersedia')}).catch(()=>{$('#login').innerHTML='<div class="in"><h1>POS tidak tersambung</h1><p>Coba muat ulang. Tidak ada transaksi yang dibuat.</p><button class="go" onclick="location.reload()">Muat ulang</button></div>'});
+fetch('/pos/api/ping').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.app==='kasirku')return bootOnline();throw Error('POS belum tersedia')}).catch(()=>{hubEmbedNotify('error');$('#login').innerHTML='<div class="in"><h1>POS tidak tersambung</h1><p>Coba muat ulang. Tidak ada transaksi yang dibuat.</p><button class="go" onclick="location.reload()">Muat ulang</button></div>'});
 setInterval(()=>{if(!$('#ov').classList.contains('on')&&S.cfg)render()},30000);
 window.POS={ON,syncNow,S:()=>S,H,addToCart,render,totals,fresh,openPay,showSlip,get D(){return D},set D(v){D=v}};
 </script>
