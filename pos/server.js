@@ -27,7 +27,7 @@ function fileStore(file,storage) {
   const key = (c, i) => c + '\u0000' + i;
   return {
     async init() {},
-    async apply(ops,batch) {
+    async apply(ops,batch,extra) {
       if(batch){
         const old=db.batches?.[batch.key];if(old){if(old.hash!==batch.hash)throw Object.assign(Error('ID batch digunakan untuk data berbeda'),{status:409});return old.ver;}
       }
@@ -44,7 +44,7 @@ function fileStore(file,storage) {
         } else db.docs[k] = { col: op.col, id: op.id, data: op.data, ver: db.ver };
       }
       if(batch){db.batches=db.batches||{};db.batches[batch.key]={hash:batch.hash,ver:db.ver};}
-      flush(); return db.ver;
+      if(extra){if(!storage)throw Error("Penyimpanan terpadu wajib aktif");storage.writeMany([[file,db],...extra()]);}else flush(); return db.ver;
       }catch(e){db=before;throw e;}
     },
     async batch(key){return db.batches?.[key]||null},
@@ -266,6 +266,7 @@ const sumPays=d=>(d.pays||[]).reduce((n,p)=>n+p.a,0);
 function validatePayments(d,total,old,dated=false){
  if(!Number.isSafeInteger(total)||total<0||!Array.isArray(d.pays)||d.pays.some(p=>!p||!PAYMENT_METHODS.has(p.m)||!Number.isSafeInteger(p.a)||p.a<0)||sumPays(d)>total)throw err('Pembayaran tidak valid atau melebihi tagihan');
  const prior=old?.pays||[];
+ if(d.pays.slice(prior.length).some(p=>p.financeRef))throw err('Referensi pembayaran manajemen tidak boleh dibuat dari POS',403);
  if(old&&(d.pays.length<prior.length||!same(prior,d.pays.slice(0,prior.length))))throw err('Pembayaran lama tidak boleh diubah',409);
  if(dated&&d.pays.slice(prior.length).some(p=>!Number.isSafeInteger(p.at)||p.at<d.at||p.at>Date.now()+300000||p.a<=0||typeof p.id!=='string'||!p.id))throw err('Waktu/identitas pembayaran tidak valid');
  if(dated&&new Set(d.pays.map(p=>p.id)).size!==d.pays.length)throw err('Pembayaran ganda',409);
@@ -668,10 +669,10 @@ async function salesReport(from,to) {
       no: h.no, out: h.out, at: h.at, sub: h.sub || 0, disc: h.disc || 0, tax: h.tax || 0, rounding: h.rounding || 0, total: h.total || 0,
       credit:h.credit===true, pays: h.credit===true?[]:(h.pays || []).map(x => ({ m: x.m, a: x.a || 0 })), qty: (h.items || []).reduce((s, i) => s + (i.qty || 0), 0),
     }));
-    const retailPays=[];for(const h of await store.list('history'))if(h.credit===true&&!h.demo)for(const x of h.pays||[])if(x.at>=t0&&x.at<=t1)retailPays.push({no:h.no,out:h.out,m:x.m,a:x.a,at:x.at});
+    const retailPays=[];for(const h of await store.list('history'))if(h.credit===true&&!h.demo)for(const x of h.pays||[])if(x.at>=t0&&x.at<=t1)retailPays.push({no:h.no,out:h.out,m:x.m,a:x.a,at:x.at,financeRef:x.financeRef});
     const poPays = [];
     for (const o of await store.list('orders')) for (const x of o.pays || []) {
-      if (x.at >= t0 && x.at <= t1) poPays.push({ code: o.code, out: o.out, cust: (o.cust && o.cust.name) || '', status: o.status, m: x.m, a: x.a || 0, at: x.at });
+      if (x.at >= t0 && x.at <= t1) poPays.push({ code: o.code, out: o.out, cust: (o.cust && o.cust.name) || '', status: o.status, m: x.m, a: x.a || 0, at: x.at, financeRef:x.financeRef });
     }
     const refunds = (await store.rangeAt('returns', t0, t1))
       .filter(r => r.kind === 'pelanggan' && r.status === 'approved' && r.res === 'refund' && Number(r.refund) > 0)
@@ -715,5 +716,26 @@ async function customerPurchases(){
  const [history,orders,returns,cfg]=await Promise.all([store.list('history'),store.list('orders'),store.list('returns'),store.get('cfg','main')]);
  return {history,orders,returns,outlets:cfg?.outlets||[]};
 }
-return {ready,route,salesReport,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople,customerPurchases};
+async function financeSettlement(body,makeFinance){
+ await ready;
+ if(!options.storage)throw err('Penyimpanan terpadu tidak tersedia',409);
+ return serialize(async()=>{
+  const col=body.source==='retail'?'history':body.source==='order'?'orders':'';
+  const d=col&&await store.get(col,body.noteId);
+  if(!d||d.demo||d.status==='cancel'||(col==='history'&&!d.credit))throw err('Nota piutang tidak ditemukan',404);
+  const total=col==='history'?d.total:d.t?.total,paid=sumPays(d),amount=Number(body.jumlah);
+  if(!Number.isSafeInteger(amount)||amount<=0||amount>total-paid)throw err('Jumlah melebihi sisa tagihan atau tidak valid');
+  if(body.kategori==='Uang muka (DP)'&&(paid!==0||amount>=total))throw err('DP harus pembayaran pertama dan kurang dari total tagihan');
+  const methods={Tunai:'cash',QRIS:'qris',Transfer:'transfer','E-wallet':'ewallet',Kartu:'card'};
+  if(!methods[body.metode]||!validDue(body.tgl))throw err('Tanggal atau metode pembayaran tidak valid');
+  const at=Date.parse(body.tgl+'T23:59:59+07:00');
+  const actual=Math.min(at,Date.now());
+  if(actual<d.at||body.tgl>new Date(Date.now()+7*3600000).toISOString().slice(0,10))throw err('Tanggal pembayaran di luar periode nota');
+  const id=crypto.randomUUID(),pay={id,m:methods[body.metode],a:amount,at:actual,financeRef:id};
+  const cfg=await store.get('cfg','main'),out=cfg?.outlets?.find(o=>o.id===d.out);
+  await store.apply([{col,id:d.id,data:{...d,pays:[...(d.pays||[]),pay]}}],null,()=>makeFinance({id,nota:d.no||d.code,pelanggan:d.cust?.name||'',lokasi:out?.hubLocation,namaOutlet:out?.n}));
+  return {ok:true,sisa:total-paid-amount};
+ });
+}
+return {ready,route,salesReport,financeSettlement,businessReport,recipeMaster,setRecipeLink,createRecipeProduct,peopleMaster,configurePeople,customerPurchases};
 };
