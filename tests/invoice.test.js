@@ -60,7 +60,8 @@ test('pembayaran: DP lalu pelunasan otomatis jadi transaksi masuk Keuangan denga
   assert.equal(r.status, 'lunas');
   assert.equal(r.sisa, 0);
   assert.equal(kd.trx.length, 2);
-  assert.ok(kd.trx.every((t) => t.jenis === 'masuk' && t.kategori === 'Pesanan korporat/acara' && t.ref.tipe === 'invoice'));
+  assert.deepEqual(kd.trx.map(t=>t.kategori),['Uang muka (DP)','Pelunasan piutang']);
+  assert.ok(kd.trx.every(t=>t.jenis==='masuk'&&t.ref.tipe==='invoice'));
   assert.equal(keu.saldoAkun(kd, 'bank'), 500000);
   assert.equal(keu.saldoAkun(kd, 'kas'), 1450000);
   // Masuk laporan laba rugi sebagai penjualan.
@@ -73,7 +74,7 @@ test('batal pembayaran (dari menu Invoice maupun dari Keuangan) mengembalikan si
   const { data, kd, pel } = siap();
   const a = inv.simpanInvoice(data, kd, dasar(pel.id, { jenis: 'pre-order' }));
   const p1 = inv.bayar(data, kd, a.id, { tgl: '2026-12-08', jumlah: 500000, metode: 'QRIS', akun: 'bank' });
-  assert.equal(kd.trx[0].kategori, 'Pre-order');
+  assert.equal(kd.trx[0].kategori, 'Uang muka (DP)');
   assert.throws(() => inv.batalBayar(data, kd, a.id, p1.id, ''), /alasan/);
   inv.batalBayar(data, kd, a.id, p1.id, 'salah nominal');
   let r = inv.ringkas(a, kd);

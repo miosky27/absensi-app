@@ -73,7 +73,7 @@ test('invoice lewat HTTP: pembayaran masuk ke Keuangan, batal dari Keuangan ikut
   let keu = (await s.call('GET', '/api/keuangan')).body;
   const trx = keu.trx.find((x) => x.ref && x.ref.tipe === 'invoice');
   assert.equal(trx.jumlah, 400000);
-  assert.equal(trx.kategori, 'Pesanan korporat/acara');
+  assert.equal(trx.kategori, 'Uang muka (DP)');
   assert.equal(keu.akun[0].saldo, 400000);
 
   let list = (await s.call('GET', '/api/invoice')).body;

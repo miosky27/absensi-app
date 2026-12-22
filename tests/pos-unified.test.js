@@ -358,3 +358,37 @@ test('Loyalty redemption is atomic across concurrent checkouts and cannot be sta
  assert.equal(profile.summary.pointsUsed,1000);assert.equal(profile.summary.pointsEarned,1001);
  assert.equal(profile.history.length,2);
 });
+
+test('Finance: linked POS settlement is atomic and never posted again in rekap; consignment gross less fee',async t=>{
+ const at=Date.now()-60000,date=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+ const {call}=await start(t,true,'sqlite',dir=>{
+ const note={id:'note',no:'#UJI',at,out:'t1',credit:true,total:100000,cust:{name:'Uji'},pays:[],items:[{id:'p1',qty:1}],dueDate:date};
+ const order={id:'order',code:'PO-UJI',at,out:'t1',status:'open',t:{total:200000},cust:{name:'Uji'},pays:[],items:[]};
+ const docs={};for(const [col,id,data] of [['cfg','main',{outlets:[{id:'t1',n:'Outlet Indramayu',hubLocation:'Outlet Indramayu'}]}],['history','note',note],['orders','order',order]])docs[col+'\u0000'+id]={col,id,data,ver:1};
+ fs.writeFileSync(path.join(dir,'pos-data.json'),JSON.stringify({ver:1,docs,users:{},meta:{},imgs:{}}));
+ });
+ const admin=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
+ const account=(await call('POST','/api/keuangan/akun',{nama:'Uji',saldoAwal:0},admin)).body.akun.id;
+ const b={jenis:'masuk',lokasi:'Outlet Indramayu',divisi:'Bakery',tgl:date,akun:account,metode:'Transfer',kategori:'Pelunasan piutang',source:'retail',noteId:'note',jumlah:100000};
+ const url='/api/keuangan/trx';
+ assert.equal((await call('GET','/api/keuangan/piutang',undefined,admin)).body.rows.length,2);
+ assert.equal((await call('POST',url,{...b,akun:'bad'},admin)).status,400);
+ assert.equal((await call('GET','/api/keuangan/piutang',undefined,admin)).body.rows.find(x=>x.id==='note').remaining,100000);
+ assert.equal((await call('POST',url,b,admin)).status,200);
+ assert.equal((await call('POST',url,b,admin)).status,400);
+ assert.equal((await call('POST',url,{...b,source:'order',noteId:'order',jumlah:50000,kategori:'Uang muka (DP)'},admin)).status,200);
+ const debts=(await call('GET','/api/keuangan/piutang',undefined,admin)).body.rows;
+ assert.equal(debts.length,1);assert.equal(debts[0].remaining,150000);
+ const rep=(await call('GET','/api/penjualan?from='+date+'&to='+date,undefined,admin)).body;
+ assert.equal(rep.total.kasRetail,100000);assert.equal(rep.total.po,50000);assert.equal(rep.perHari[0].catat,'');
+ assert.equal((await call('POST',url,{...b,kategori:'Penjualan konsinyasi',jumlah:1000000,komisi:150000},admin)).status,200);
+ const fin=(await call('GET','/api/keuangan',undefined,admin)).body;
+ assert.equal(fin.akun[0].saldo,1000000);
+ assert.equal(fin.trx.filter(x=>x.ref?.tipe==='pos-payment').length,2);
+ assert.equal((await call('POST',url+'/'+fin.trx[0].id+'/batal',{alasan:'uji'},admin)).status,409);
+ const paired=fin.trx.find(x=>x.kategori==='Penjualan konsinyasi');assert.equal((await call('POST',url+'/'+paired.id+'/batal',{alasan:'uji'},admin)).status,200);
+ assert.equal((await call('GET','/api/keuangan',undefined,admin)).body.akun[0].saldo,150000);
+ assert.equal((await call('POST','/api/keuangan/kategori',{jenis:'keluar',nama:'Biaya uji'},admin)).status,200);
+ assert.equal((await call('POST','/api/keuangan/kategori',{jenis:'keluar',old:'Biaya uji',nama:'Biaya lain uji'},admin)).status,200);
+ assert.ok((await call('GET','/api/keuangan',undefined,admin)).body.kategori.keluar.includes('Biaya lain uji'));
+});
