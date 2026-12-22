@@ -431,3 +431,39 @@ test('Central Kitchen sales use the one kitchen balance; PO and finance location
  assert.deepEqual(fin.trx.map(x=>x.kategori).sort(),['Penjualan langsung','Pesanan']);
  assert.equal((await call('POST','/api/penjualan/catat',{tgl:date,akun:{'central:Tunai':account}},admin)).body.dilewati,2);
 });
+
+test('Negative stock is opt-in per location, exclusively for sales, audited and correctable',async t=>{
+ const {call}=await start(t,true,'sqlite',dir=>{
+  const p={id:'neg-p',name:'Kue Uji',price:10000,k:'KB',active:true,src:'sendiri',po:false};
+  const docs={};for(const [col,id,data] of [['products',p.id,p],['hubInventory','main',{raw:{},finished:{'KB:neg-p':0},shipments:[],events:[],orderProduced:{}}],['cfg','main',{outlets:[{id:'out-neg',n:'Outlet Uji',hubLocation:'Outlet Uji'}]}]])docs[col+'\u0000'+id]={col,id,data,ver:1};
+  fs.writeFileSync(path.join(dir,'pos-data.json'),JSON.stringify({ver:1,docs,users:{},meta:{},imgs:{}}));
+ });
+ const admin=(await call('POST','/api/login',{email:'test@example.invalid',password:'test-only-hub-pass'})).body.token;
+ const people='/api/business/people',oper='/pos/api/operations';
+ const ck=(await call('POST',people,{action:'central-kitchen'},admin)).body.outlets.find(o=>o.stockKitchen==='KB').id, out='out-neg';
+ const set=(outletId,enabled)=>call('POST',people,{action:'stock-policy',outletId,enabled},admin);
+ const push=(batchId,ops)=>call('POST','/pos/api/push',{batchId,ops},admin);
+ const sale=(id,out,qty)=>[{col:'history',id,data:{id,no:'#0001',out,at:Date.now(),total:10000*qty,items:[{id:'neg-p',qty}],pays:[{m:'cash',a:10000*qty}]}},{col:'stock',id:out+':neg-p',delta:-qty,allowDeficit:true}];
+ assert.equal((await push('negative-block-01',sale('neg0',out,1))).status,409);
+ assert.equal((await set(out,true)).status,200);
+ assert.equal((await push('negative-block-02',sale('neg1',ck,1))).status,409);
+ const tx=sale('neg2',out,3);
+ assert.equal((await push('negative-sale-001',tx)).status,200);
+ assert.equal((await push('negative-sale-001',tx)).body.replayed,true);
+ const data=async()=> (await call('GET',oper,undefined,admin)).body;
+ assert.equal((await data()).outletStock[out+':neg-p'],-3);
+ assert.equal((await data()).deficitEvents.length,1);
+ assert.equal((await data()).deficitEvents[0].remaining,-3);
+ assert.equal((await push('negative-waste-01',[{col:'waste',id:'negwaste',data:{id:'negwaste',where:'toko',out,pid:'neg-p',qty:1}},{col:'stock',id:out+':neg-p',delta:-1,allowDeficit:true}])).status,409);
+ assert.equal((await set(ck,true)).status,200);
+ assert.equal((await push('negative-ck-sale1',sale('neg3',ck,2))).status,200);
+ assert.equal((await data()).finished['KB:neg-p'],-2);
+ assert.equal((await call('POST',oper,{id:'negative-dispatch1',action:'dispatch',kitchen:'KB',outlet:out,productId:'neg-p',qty:1},admin)).status,409);
+ assert.equal((await set(out,false)).status,200);
+ assert.equal((await push('negative-disabled',sale('neg4',out,1))).status,409);
+ assert.equal((await call('POST',oper,{id:'negative-count-01',action:'outlet-count',outlet:out,productId:'neg-p',expected:-3,qty:4,note:'opname uji'},admin)).status,200);
+ assert.equal((await call('POST',oper,{id:'negative-count-02',action:'outlet-count',outlet:ck,productId:'neg-p',expected:-2,qty:0,note:'opname dapur uji'},admin)).status,200);
+ assert.equal((await data()).outletStock[out+':neg-p'],4);
+ assert.equal((await data()).finished['KB:neg-p'],0);
+ assert.equal((await data()).deficitEvents.length,2);
+});

@@ -40,7 +40,7 @@ function fileStore(file,storage) {
         if (op.del) db.docs[k] = { col: op.col, id: op.id, data: null, ver: db.ver };
         else if (op.delta != null) {
           const cur = db.docs[k] && db.docs[k].data ? db.docs[k].data.q : 0;
-          if(!Number.isSafeInteger(cur+op.delta)||cur+op.delta<0)throw Object.assign(Error('Stok tidak mencukupi atau jumlah tidak valid'),{status:409});
+          if(!Number.isSafeInteger(cur+op.delta)||(cur+op.delta<0&&op.delta<0&&!(storage&&op.allowDeficit===true)))throw Object.assign(Error('Stok tidak mencukupi atau jumlah tidak valid'),{status:409});
           db.docs[k] = { col: op.col, id: op.id, data: { q: cur + op.delta }, ver: db.ver };
         } else db.docs[k] = { col: op.col, id: op.id, data: op.data, ver: db.ver };
       }
@@ -274,7 +274,7 @@ function validatePayments(d,total,old,dated=false){
 }
 async function validatePush(me,ops){
  const products=await store.list('products'),cfg=await store.get('cfg','main')||{};
- const expected=new Map(),deltas=new Map();let balances;const redeemed=new Map();
+ const expected=new Map(),deltas=new Map(),salesDebits=new Map();let balances;const redeemed=new Map();
  const debit=(out,item)=>{if(!item||typeof item.id!=='string'||!Number.isSafeInteger(item.qty)||item.qty<=0)throw err('Jumlah item transaksi tidak valid');const k=out+':'+item.id;expected.set(k,(expected.get(k)||0)-item.qty)};
  const knownOut=id=>(cfg.outlets||[]).some(o=>o.id===id&&o.hubLocation);
  for(const o of ops){
@@ -286,7 +286,8 @@ async function validatePush(me,ops){
    continue;
   }
   if(STRICT&&o.col==='stock'){
-    deltas.set(o.id,(deltas.get(o.id)||0)+o.delta);
+    if(deltas.has(o.id))throw err('Perubahan stok ganda dalam satu transaksi.',409);
+    deltas.set(o.id,o.delta);
     const [out,pid]=o.id.split(':');
     const location=cfg.outlets?.find(x=>x.id===out),product=products.find(p=>p.id===pid);
     if(location?.stockKitchen&&product&&(!product.src||product.src==='sendiri')&&!sharedKitchen(location,product))throw err('Produk dapur lain tidak memiliki stok jual di Central Kitchen Kue Basah.',409);
@@ -345,7 +346,11 @@ async function validatePush(me,ops){
       }
     }
     if(d.id!==o.id)throw err('ID dokumen tidak cocok.');
-    if(o.col==='history'&&!old)for(const i of d.items)debit(d.out,i);
+    if(o.col==='history'&&!old)for(const i of d.items){
+      const p=products.find(p=>p.id===i.id);
+      if(!p||p.active===false||p.po)throw err('Produk tidak aktif atau hanya tersedia untuk pesanan.',409);
+      debit(d.out,i);const k=d.out+':'+i.id;salesDebits.set(k,(salesDebits.get(k)||0)-i.qty);
+    }
     if(o.col==='waste'&&!old&&d.where==='toko')debit(d.out,{id:d.pid,qty:d.qty});
     if(o.col==='supret'&&!old)for(const i of d.items||[])debit(d.out,i);
     if(o.col==='returns'&&d.status==='approved'&&old?.status!=='approved'){
@@ -379,6 +384,9 @@ async function validatePush(me,ops){
  }
  if(STRICT){for(const [k,q] of expected){if(deltas.get(k)!==q)throw err('Perubahan stok tidak sesuai dengan transaksi: '+k,409)}
  for(const [k,q] of deltas){if(q<0&&!expected.has(k))throw err('Pengurangan stok wajib memiliki catatan transaksi/waste/retur.',409)}}
+ const allowed=new Set();
+ for(const [key,q] of salesDebits){const out=cfg.outlets?.find(o=>o.id===key.split(':')[0]);if(out?.allowNegativeStock===true&&q===expected.get(key)&&q===deltas.get(key))allowed.add(key);}
+ return allowed;
 }
 
 async function kitchenStockOps(me,ops,batch){
@@ -389,7 +397,7 @@ async function kitchenStockOps(me,ops,batch){
  const state=structuredClone(await store.get(INTERNAL,'main')||emptyInventory());
  for(const op of mapped){
   const pid=op.id.split(':')[1],key=central.stockKitchen+':'+pid,previous=Number(state.finished[key]||0),qty=previous+op.delta;
-  if(op.delta>=0||!Number.isSafeInteger(qty)||qty<0)throw err('Stok produk jadi dapur tidak cukup atau perubahan tidak valid.',409);
+  if(op.delta>=0||!Number.isSafeInteger(qty)||(qty<0&&!op.allowDeficit))throw err('Stok produk jadi dapur tidak cukup atau perubahan tidak valid.',409);
   state.finished[key]=qty;
   state.events.push({id:crypto.randomUUID(),action:'ck-pos-stock',at:Date.now(),by:me.name,actor:me.id,kitchen:central.stockKitchen,outlet:central.id,productId:pid,name:products.find(p=>p.id===pid)?.name,previous,qty,delta:op.delta,note:'POS · '+(batch?.key||'')});
  }
@@ -534,10 +542,19 @@ async function route(req, res) {
           const old=store.batch&&await store.batch(batch.key);if(old){if(old.hash!==batch.hash)throw err('ID batch telah digunakan',409);return {ok:true,ver:old.ver,replayed:true};}
         }
         if(STRICT&&!batch)throw err('Perbarui aplikasi sebelum sinkronisasi.',409);
-        if(STRICT)await validatePush(me,b.ops);
+        const allowed=STRICT?await validatePush(me,b.ops):new Set();
         await fixCodes(b.ops);
-        const audits=STRICT?b.ops.filter(o=>o.col==='stock').map((o,i)=>({col:'hubStockAudit',id:crypto.createHash('sha256').update(batch.key+':'+i).digest('hex'),data:{at:Date.now(),by:me.id,name:me.name,position:o.id,delta:o.delta,batchId:b.batchId}})):[];
-        const finalOps=STRICT?await kitchenStockOps(me,b.ops,batch):b.ops;
+        const audits=[];
+        if(STRICT){
+          const cfg=await store.get('cfg','main')||{},products=await store.list('products'),inventory=await store.get(INTERNAL,'main')||emptyInventory();
+          for(const [i,o] of b.ops.filter(o=>o.col==='stock').entries()){
+            const [out,pid]=o.id.split(':'),location=cfg.outlets?.find(x=>x.id===out),p=products.find(x=>x.id===pid);
+            const previous=sharedKitchen(location,p)?Number(inventory.finished['KB:'+pid]||0):Number((await store.get('stock',o.id))?.q||0);
+            audits.push({col:'hubStockAudit',id:crypto.createHash('sha256').update(batch.key+':'+i).digest('hex'),data:{at:Date.now(),by:me.id,name:me.name,position:o.id,delta:o.delta,previous,remaining:previous+o.delta,deficit:allowed.has(o.id)&&previous+o.delta<0,batchId:b.batchId}});
+          }
+        }
+        const safeOps=b.ops.map(o=>o.col==='stock'?{...o,allowDeficit:allowed.has(o.id)}:o);
+        const finalOps=STRICT?await kitchenStockOps(me,safeOps,batch):safeOps;
         const ver=await store.apply([...finalOps,...audits],batch);return {ok:true,ver};
       });
       return send(res,200,result);
@@ -622,7 +639,12 @@ function configurePeople(b){
   const h=options.getHubPeople(),oldCfg=await store.get('cfg','main');
   const cfg=structuredClone(oldCfg||{biz:"Erly's Cake & Bakery",outlets:[],tax:0,mode:'excl',round:true,footer:'Terima kasih!'});
   const locations=cfg.outlets||[];
-  if(b.action==='central-kitchen'){
+  if(b.action==='stock-policy'){
+   if(!STRICT||typeof b.enabled!=='boolean')throw err('Pengaturan stok tidak valid');
+   const out=locations.find(x=>x.id===b.outletId&&x.hubLocation);if(!out)throw err('Lokasi penjualan tidak ditemukan',404);
+   out.allowNegativeStock=b.enabled;
+   cfg.outlets=locations;await store.apply([{col:'cfg',id:'main',data:cfg}]);
+  }else if(b.action==='central-kitchen'){
    if(!STRICT)throw err('Transaksi Central Kitchen membutuhkan penyimpanan terpadu.',409);
    if(locations.some(x=>x.stockKitchen==='KB'))return peopleMaster();
    const candidates=locations.filter(x=>/^(central kitchen( kue basah)?|dapur pusat( kue basah)?|dapur kue basah)$/i.test(String(x.hubLocation||x.n).trim()));
