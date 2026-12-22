@@ -532,7 +532,7 @@
       <div class="sub">Masuk ke Erly's Hub dengan akun admin.</div>
       <div class="field"><label>Email Admin</label><input type="email" id="emailInput" placeholder="nama@email.com" /></div>
       <div class="field"><label>Password Admin</label><input type="password" id="pwInput" /></div>
-      <div class="field"><label for="adminOtp">Kode autentikasi (jika diaktifkan)</label><input id="adminOtp" type="text" inputmode="text" autocomplete="one-time-code" maxlength="16" placeholder="Kode MFA / pemulihan"></div><button class="btn" id="loginBtn" style="width:100%;margin-top:6px">Masuk</button>
+      <div class="field"><label for="adminOtp">Kode autentikasi (jika diaktifkan)</label><input id="adminOtp" type="text" inputmode="text" autocomplete="one-time-code" maxlength="16" placeholder="Kode MFA / pemulihan"></div><button class="btn" id="loginBtn" style="width:100%;margin-top:6px">Masuk</button><button class="btn secondary" id="pkLoginBtn" type="button" style="width:100%;margin-top:8px;display:none"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 11v3a8 8 0 0 1-1.5 4.7M8.5 8.6A4 4 0 0 1 16 11v1.5M16 16a14 14 0 0 1-.8 3.3M5 9.4a7.9 7.9 0 0 1 2-3.4M19.5 13.7V11a7.5 7.5 0 0 0-10.6-6.8M7.8 11v3a4 4 0 0 1-1.3 3"/></svg>Masuk pakai sidik jari / Face ID</button>
       <div id="loginErr" style="color:var(--red);font-size:13px;margin-top:10px"></div>
     </div>
   </div>
@@ -1064,6 +1064,7 @@
               <h3 class="card-title">Keamanan akun</h3>
               <p class="hint" id="securityStatus">Autentikasi dua langkah dan riwayat perubahan.</p>
               <button class="btn secondary" id="securityMfa" type="button">Kelola MFA</button>
+              <button class="btn secondary" id="securityPasskey" type="button">Sidik jari / Face ID</button>
               <button class="btn secondary" id="securityDelegates" type="button">Akun manajemen terbatas</button>
               <button class="btn secondary" id="securityAudit" type="button">Riwayat aktivitas</button>
             </div><div class="card">
@@ -4887,5 +4888,6 @@ invBadgeRefresh();
 <script src="/customers.js"></script>
 <script src="/hub-operations.js"></script>
 <script src="/security-ui.js"></script>
+<script src="/passkey-ui.js"></script>
 </body>
 </html>

@@ -107,6 +107,8 @@ const AUDIT_FILE=path.join(DATA_DIR,'audit.json');
 const TARGETS_FILE=path.join(DATA_DIR,'business-targets.json');
 const DELEGATES_FILE=path.join(DATA_DIR,'management.json');
 ensureFile(AUDIT_FILE,[]);ensureFile(TARGETS_FILE,{});ensureFile(DELEGATES_FILE,{users:[],sessions:[]});
+const PASSKEY_FILE=path.join(DATA_DIR,'passkeys.json');ensureFile(PASSKEY_FILE,[]);
+const passkey=require('./lib/passkey');const passkeyTantangan=passkey.tantangan();
 const loginAllowed=security.limiter();
 const mfaPending=new Map();
 function authAdminPassword(pw,otp){
@@ -1556,6 +1558,74 @@ const server = http.createServer(async (req, res) => {
     if (pathName === '/api/logout' && req.method === 'POST') {
       const t = bearerToken(req);
       if (t) revokeAdminSession(t);
+      return sendJSON(res, 200, { ok: true });
+    }
+
+    // ---------- Login sidik jari / Face ID (passkey) untuk admin ----------
+    if (pathName === '/api/passkey/login/opsi' && req.method === 'POST') {
+      const list = readJSON(PASSKEY_FILE);
+      if (!list.length) return sendJSON(res, 200, { ada: false });
+      const { rpId } = passkey.situs(req);
+      const challenge = passkeyTantangan.buat({ tujuan: 'masuk' }, 300000);
+      return sendJSON(res, 200, { ada: true, opsi: { challenge, rpId, userVerification: 'required', timeout: 120000, berlaku: 300, allowCredentials: list.map((p) => ({ type: 'public-key', id: p.id })) } });
+    }
+    if (pathName === '/api/passkey/login' && req.method === 'POST') {
+      if(!loginAllowed('login:'+req.socket.remoteAddress))return sendJSON(res,429,{error:'Terlalu banyak percobaan. Coba lagi satu menit.'});
+      const b = JSON.parse((await readBody(req, 16384)).toString('utf8') || '{}');
+      const challenge = passkey.challengeDari(b.clientDataJSON);
+      const t = passkeyTantangan.ambil(challenge);
+      if (!t || t.tujuan !== 'masuk') return sendJSON(res, 400, { error: 'Sesi sidik jari kedaluwarsa. Coba lagi.' });
+      const list = readJSON(PASSKEY_FILE), cred = list.find((p) => p.id === b.id);
+      if (!cred) return sendJSON(res, 401, { error: 'Perangkat ini belum terdaftar. Masuk pakai password lalu daftarkan sidik jari.' });
+      try {
+        const r = passkey.verifikasiMasuk(b, cred, { challenge, ...passkey.situs(req) });
+        cred.count = r.count; cred.terakhir = new Date().toISOString();
+        writeJSON(PASSKEY_FILE, list);
+      } catch (e) { return sendJSON(res, 401, { error: e.message }); }
+      auditEvent('Admin','login-sidik-jari','POST',200);
+      return sendJSON(res, 200, { token: createAdminSession() });
+    }
+    if (pathName === '/api/passkey' && req.method === 'GET') {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const c = readJSON(CONFIG_FILE);
+      return sendJSON(res, 200, { mfa: !!c.adminMfaSecret, list: readJSON(PASSKEY_FILE).map(({ id, nama, dibuat, terakhir }) => ({ id, nama, dibuat, terakhir })) });
+    }
+    // Daftar perangkat baru: wajib password admin (dan kode MFA kalau aktif).
+    if (pathName === '/api/passkey/daftar/opsi' && req.method === 'POST') {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      if(!loginAllowed('passkey:'+req.socket.remoteAddress))return sendJSON(res,429,{error:'Coba lagi satu menit.'});
+      const b = JSON.parse((await readBody(req, 8192)).toString('utf8') || '{}');
+      if (!authAdminPassword(b.password, b.otp)) return sendJSON(res, 403, { error: 'Password atau kode autentikasi salah.' });
+      const list = readJSON(PASSKEY_FILE);
+      if (list.length >= 10) return sendJSON(res, 400, { error: 'Maksimal 10 perangkat. Hapus yang tidak dipakai dulu.' });
+      const { rpId } = passkey.situs(req);
+      const nama = String(b.nama || '').trim().slice(0, 40) || 'Perangkat';
+      const challenge = passkeyTantangan.buat({ tujuan: 'daftar', sesi: hashToken(bearerToken(req)), nama });
+      const c = readJSON(CONFIG_FILE);
+      return sendJSON(res, 200, { opsi: passkey.opsiDaftar({ challenge, rpId, rpName: "Erly's Hub", userId: passkey.b64u(crypto.createHash('sha256').update('admin:' + (c.adminEmail || '')).digest()), userName: c.adminEmail || 'Admin', kecuali: list.map((p) => p.id) }) });
+    }
+    if (pathName === '/api/passkey/daftar' && req.method === 'POST') {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const b = JSON.parse((await readBody(req, 16384)).toString('utf8') || '{}');
+      const challenge = passkey.challengeDari(b.clientDataJSON);
+      const t = passkeyTantangan.ambil(challenge);
+      if (!t || t.tujuan !== 'daftar' || t.sesi !== hashToken(bearerToken(req))) return sendJSON(res, 400, { error: 'Sesi pendaftaran kedaluwarsa. Ulangi.' });
+      let cred;
+      try { cred = passkey.verifikasiDaftar(b, { challenge, ...passkey.situs(req) }); } catch (e) { return sendJSON(res, 400, { error: e.message }); }
+      const list = readJSON(PASSKEY_FILE);
+      if (list.some((p) => p.id === cred.id)) return sendJSON(res, 400, { error: 'Perangkat ini sudah terdaftar.' });
+      list.push({ ...cred, nama: t.nama, dibuat: new Date().toISOString(), terakhir: null });
+      writeJSON(PASSKEY_FILE, list);
+      auditEvent('Admin','passkey-daftar','POST',200);
+      return sendJSON(res, 200, { ok: true, id: cred.id });
+    }
+    const mPkHapus = pathName.match(/^\/api\/passkey\/([\w-]+)\/hapus$/);
+    if (mPkHapus && req.method === 'POST') {
+      if (!checkAdmin(req, config)) return sendJSON(res, 401, { error: 'Unauthorized' });
+      const list = readJSON(PASSKEY_FILE), sisa = list.filter((p) => p.id !== mPkHapus[1]);
+      if (sisa.length === list.length) return sendJSON(res, 404, { error: 'Perangkat tidak ditemukan.' });
+      writeJSON(PASSKEY_FILE, sisa);
+      auditEvent('Admin','passkey-hapus','POST',200);
       return sendJSON(res, 200, { ok: true });
     }
 
