@@ -3460,6 +3460,15 @@ function reasonLabelAbsen(reason) {
         writeJSON(KEUANGAN_FILE, data);
         return sendJSON(res, 200, { ok: true, trx: t });
       }
+      // Edit transaksi manual (wajib alasan). Nilai lama tersimpan di riwayat transaksi.
+      const mEdit = pathName.match(/^\/api\/keuangan\/trx\/([\w-]+)\/edit$/);
+      if (mEdit && req.method === 'POST') {
+        const body = await bacaBody();
+        let t;
+        try { t = keu.editTransaksi(data, mEdit[1], body); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        writeJSON(KEUANGAN_FILE, data);
+        return sendJSON(res, 200, { ok: true, trx: t });
+      }
       // Transaksi tidak dihapus, hanya ditandai batal (dengan alasan) supaya jejaknya tetap ada.
       const mBatal = pathName.match(/^\/api\/keuangan\/trx\/([\w-]+)\/batal$/);
       if (mBatal && req.method === 'POST') {

@@ -3885,11 +3885,34 @@ function keuDetail(id) {
     ${row('Tanggal', keuTgl(t.tgl))}${row('Akun', esc(keuAkunNama(t.akun)) + (t.akunTujuan ? ' → ' + esc(keuAkunNama(t.akunTujuan)) : ''))}
     ${row('Lokasi',esc(t.lokasi || 'Belum ditentukan'))}${row('Divisi',esc(t.divisi || 'Belum ditentukan'))}${t.metode ? row('Metode bayar', esc(t.metode)) : ''}${t.ket ? row('Catatan', esc(t.ket)) : ''}${typeof t.beban === 'number' ? row('Beban di laba rugi', keuRp(t.beban)) : ''}
     ${t.batal ? row('Status', '<span class="badge ditolak">Dibatalkan</span> ' + esc(t.alasanBatal || '')) : ''}
+    ${t.riwayat && t.riwayat.length ? `<div class="keu-riwayat"><div class="hint" style="margin-top:12px;font-weight:700">Riwayat edit</div>${t.riwayat.map((r) => `<div class="hint">${keuTgl(r.diedit.slice(0, 10))} · ${esc(r.alasan)} <span class="muted">(sebelumnya ${keuRp(r.dari.jumlah)}${r.dari.tgl !== t.tgl ? ', tgl ' + keuTgl(r.dari.tgl) : ''}${r.dari.akun !== t.akun ? ', akun ' + esc(keuAkunNama(r.dari.akun)) : ''})</span></div>`).join('')}</div>` : ''}
+    ${!t.batal && !t.ref ? `<div style="margin-top:12px"><button class="btn secondary" type="button" onclick="keuFormEdit('${esc(id)}')">Edit transaksi</button></div>` : ''}
     ${bisaBatal ? `<div class="field" style="margin-top:14px"><label for="keuBAl">Batalkan transaksi ini? Tulis alasannya</label><input id="keuBAl" placeholder="Contoh: salah input jumlah"></div><p class="hint">Transaksi tidak dihapus, hanya ditandai batal supaya jejaknya tetap ada.${t.ref && (t.ref.tipe === 'kasbon' || t.ref.tipe === 'gaji') ? ' Setelah dibatalkan, item ini muncul lagi di "Perlu dicatat".' : t.ref && t.ref.tipe === 'invoice' ? ' Pembayaran invoice ini ikut batal dan sisa tagihannya naik lagi.' : t.ref && t.ref.tipe === 'kasir' ? ' Hari ini bisa dicatat ulang dari menu Rekap Penjualan.' : ''}</p>` : ''}`,
   bisaBatal ? 'Batalkan transaksi' : null, bisaBatal ? async () => {
     const alasan = keuVal('keuBAl').trim(); if (!alasan) throw new Error('Tulis alasan pembatalan.');
     await keuApi(`/api/keuangan/trx/${encodeURIComponent(id)}/batal`, { method: 'POST', body: { alasan } });
   } : null);
+}
+
+// Form edit transaksi manual. Hanya untuk transaksi yang belum dibatalkan dan bukan hasil modul lain.
+function keuFormEdit(id) {
+  const t = KEU.data.trx.find((x) => x.id === id); if (!t) return;
+  const K = KEU.data.kategori;
+  const kat = t.jenis === 'masuk' ? K.masuk : K.keluar;
+  keuOpen('Edit transaksi', `<div class="field"><label for="keuEJ">Jumlah (Rp)</label><input id="keuEJ" class="keu-amtin ${t.jenis === 'masuk' ? 'keu-in' : t.jenis === 'keluar' ? 'keu-out' : ''}" inputmode="numeric" value="${Number(t.jumlah).toLocaleString('id-ID')}" autocomplete="off"></div>
+    <div class="field"><label for="keuET">Tanggal</label><input id="keuET" type="date" value="${esc(t.tgl)}"></div>
+    <div class="field"><label for="keuEA">${t.jenis === 'transfer' ? 'Dari akun' : t.jenis === 'masuk' ? 'Masuk ke akun' : 'Dibayar dari akun'}</label><select id="keuEA">${keuAkunOpts(t.akun)}</select></div>
+    ${t.jenis === 'transfer' ? `<div class="field"><label for="keuEB">Ke akun</label><select id="keuEB">${keuAkunOpts(t.akunTujuan)}</select></div>` : `<div class="field"><label for="keuEK">Kategori</label><select id="keuEK">${kat.map((k) => `<option${k === t.kategori ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>`}
+    ${t.jenis === 'masuk' ? `<div class="field"><label for="keuEM">Metode bayar</label><select id="keuEM">${K.metode.map((m) => `<option${m === t.metode ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>` : ''}
+    <div class="field"><label for="keuEC">Catatan (opsional)</label><input id="keuEC" value="${esc(t.ket || '')}"></div>
+    <div class="field"><label for="keuEAl">Alasan edit (wajib)</label><input id="keuEAl" placeholder="Contoh: salah input jumlah"></div>
+    <p class="hint">Nilai lama tetap tercatat di riwayat transaksi.</p>`, 'Simpan perubahan', async () => {
+    const body = { tgl: keuVal('keuET'), akun: keuVal('keuEA'), jumlah: keuNum(keuVal('keuEJ')), ket: keuVal('keuEC'), alasan: keuVal('keuEAl') };
+    if (t.jenis === 'transfer') body.akunTujuan = keuVal('keuEB'); else body.kategori = keuVal('keuEK');
+    if (t.jenis === 'masuk') body.metode = keuVal('keuEM');
+    await keuApi(`/api/keuangan/trx/${encodeURIComponent(id)}/edit`, { method: 'POST', body });
+  });
+  keuFmtInput(document.getElementById('keuEJ'));
 }
 
 function keuFormAkun(id) {
