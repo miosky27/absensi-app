@@ -3673,7 +3673,7 @@ function reasonLabelAbsen(reason) {
         // Baca ulang setelah operasi jaringan: jangan menimpa transaksi yang masuk saat menunggu kasir.
         const keuData = readJSON(KEUANGAN_FILE);
         const akunPer = {};
-        for (const k of keu.METODE_BAYAR.concat('refund')) {
+        for (const k of keu.METODE_BAYAR.concat('refund',...keu.METODE_BAYAR.concat('refund').map(m=>'central:'+m))) {
           const v = body.akun && body.akun[k];
           if (typeof v === 'string' && keuData.akun.some((a) => a.id === v)) akunPer[k] = v;
         }
