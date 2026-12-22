@@ -429,14 +429,17 @@ function render(){for(const o of S.cfg.outlets||[])S.stock[o.id]=S.stock[o.id]||
 
 /* ---- Kasir ---- */
 function vKasir(){return `<div class="kasir"><div class="menu"><div class="sbar"><div class="search">🔍<input id="q" placeholder="Cari produk… (mis. lemper, croissant)" value="${esc(S.q)}" oninput="S.q=this.value;renderGrid()"></div></div><div class="cats">${CATS.map(c=>`<button class="cat ${S.cat===c.id?'on':''}" data-a="cat" data-v="${c.id}">${c.e} ${c.n}</button>`).join('')}</div><div class="grid" id="grid"></div></div><div class="cart" id="cart"></div><button class="cbar" id="cbar" data-a="cartopen"></button></div>`}
+function allowNegativeStock(){return ON.strict&&S.cfg.outlets?.find(o=>o.id===S.out)?.allowNegativeStock===true}
+function retailEligible(p){const ck=S.cfg.outlets?.find(o=>o.id===S.out)?.stockKitchen;return !!p&&!!PR_ALL[p.id]&&p.active!==false&&!p.po&&(!ck||p.k===ck||['beli','titip'].includes(p.src))}
+function cartShortages(){const counts=new Map();for(const i of S.cart.items)counts.set(i.id,(counts.get(i.id)||0)+i.qty);return [...counts].filter(([id,q])=>q>Number(S.stock[S.out]?.[id]||0))}
 function renderGrid(){
   const g=$('#grid');if(!g)return;const q=S.q.toLowerCase(),ord=S.cart.mode==='order',stk=S.stock[S.out];
   const ck=S.cfg.outlets.find(o=>o.id===S.out)?.stockKitchen;
   const list=PR_RAW.map(r=>PR[r[0]]).filter(p=>(ord||!ck||p.k===ck||['beli','titip'].includes(p.src))&&(S.cat==='all'||p.cat===S.cat)&&p.name.toLowerCase().includes(q));
   if(!PR_RAW.length){g.innerHTML=`<div class="card cd" style="grid-column:1/-1;text-align:center;color:var(--mut)">Belum ada produk.${S.role==='Owner'?' <a href="#" data-a="nav" data-v="produk" style="color:var(--brand);font-weight:700">Tambah di Persediaan → Master produk jadi</a>':' Minta Admin menambahkan produk.'}</div>`;return}
-  g.innerHTML=list.map(p=>{const s=stk[p.id],out=!p.po&&s<=0,low=!p.po&&s>0&&s<=LOW;
-    const dis=ord?false:(p.po||out);
-    const tag=p.po?'<span class="tg po">Pesan dulu</span>':ord?`<span class="tg">Stok ${s}</span>`:out?'<span class="tg" style="color:var(--bad);background:var(--bad-l)">Habis</span>':low?`<span class="tg low">Sisa ${s}</span>`:'';
+  g.innerHTML=list.map(p=>{const s=Number(stk?.[p.id]||0),out=!p.po&&s<=0,low=!p.po&&s>0&&s<=LOW;
+    const dis=ord?false:(p.po||(out&&!allowNegativeStock()));
+    const tag=p.po?'<span class="tg po">Pesan dulu</span>':ord?`<span class="tg">Stok ${s}</span>`:out?`<span class="tg" style="color:var(--bad);background:var(--bad-l)">Stok ${s}${allowNegativeStock()?' · boleh jual':''}</span>`:low?`<span class="tg low">Sisa ${s}</span>`:'';
     return `<button class="pt ${dis?'dis':''}" data-a="add" data-v="${p.id}"><div class="im" style="background:${esc(p.bg)};${p.img?'padding:0;overflow:hidden':''};position:relative">${pFace(p)}${promoTag(p.id)}</div><div class="tx"><div class="nm">${esc(p.name)}</div><div class="pr">${rp(p.price)}</div></div>${tag}</button>`}).join('')||'<div class="empty"><div><i>🔎</i>Produk tidak ditemukan</div></div>';
 }
 function renderCart(){
@@ -448,7 +451,7 @@ function renderCart(){
   <button type="button" class="btn cust-pick" data-a="custpick"><span><small style="display:block;color:var(--mut)">Pelanggan</small><b>${esc(k.cust?.name||(ord?'Pilih pelanggan':'Pelanggan umum'))}</b></span><span style="color:var(--brand)">${k.cust?'Ubah':'Pilih'} ›</span></button>
   ${k.cust?.id&&k.items.length&&ON.strict?`<button class="btn cust-pick" type="button" data-a="pointpick"><span><b>${t.pointUsed?'Poin dipakai: '+t.pointUsed.toLocaleString('id-ID'):'Tukar poin'}</b><small style="display:block;color:var(--mut)">${t.pointUsed?rp(t.pointDiscount)+' potongan · tanpa promo/diskon':'Min. 1.000 poin · Rp10/poin'}</small></span><span>${t.pointUsed?'Ubah':'Pilih'} ›</span></button>`:''}
   ${ord?`<div class="meta"><span class="pill" style="background:var(--acc-l);color:#702464">Pesanan dikirim ke central kitchen sesuai jenis produk</span></div>`:''}</div>
-  <div class="lines">${lines}</div>
+  ${!ord&&cartShortages().length?'<div class="note" style="color:var(--bad)">Stok sistem kurang. '+(allowNegativeStock()?'Pastikan barang fisik ada; stok akan minus.':'Kurangi jumlah atau koreksi stok.')+'</div>':''}<div class="lines">${lines}</div>
   <div class="sum"><div class="sr"><span>Subtotal</span><b>${rp(t.sub)}</b></div>${(t.promos||[]).map(x=>`<div class="sr g"><span>🎉 ${esc(x.name)}</span><b>−${rp(x.amt)}</b></div>`).join('')}${t.disc-(t.pdisc||0)-(t.pointDiscount||0)?`<div class="sr g"><span>Diskon · ${esc(k.disc.label)}</span><b>−${rp(t.disc-(t.pdisc||0)-(t.pointDiscount||0))}</b></div>`:''}${t.pointUsed?`<div class="sr g"><span>Tukar ${t.pointUsed.toLocaleString('id-ID')} poin</span><b>−${rp(t.pointDiscount)}</b></div>`:''}<div class="sr"><span>PB1 / PBJT (${S.cfg.tax}%)${S.cfg.mode==='incl'?' · termasuk':''}</span><b>${rp(t.tax)}</b></div>${t.rounding?`<div class="sr"><span>Pembulatan</span><b>${roundingText(t)}</b></div>`:''}${ord&&kits.length?`<div class="sr"><span>Diproduksi di</span><b>${kits.map(x=>KIT[x].s).join(' + ')}</b></div>`:''}<div class="tot"><span>TOTAL</span><b>${rp(t.total)}</b></div></div>
   <div class="acts">${canSpv()?`<button class="btn" data-a="disc" ${k.items.length&&!t.pointUsed?'':'disabled'}>🏷️ Diskon</button>`:''}<button class="btn" data-a="cat" data-v="all">🧺 Semua produk</button>
   <button class="btn p pay" data-a="${ord?'oform':'payretail'}" ${k.items.length?'':'disabled'}>${ord?'Lanjut: detail pesanan →':'Bayar '+rp(t.total)}</button></div>`;
@@ -499,14 +502,16 @@ function vStok(){
   const outs=S.role==='Owner'?S.cfg.outlets:S.cfg.outlets.filter(o=>o.id===S.out),ready=PR_RAW.filter(r=>!r[7]).map(r=>PR[r[0]]);
   if(!ready.length)return `<div class="pad"><div class="card cd" style="padding:24px"><h3>Belum ada produk siap jual</h3><p class="sm" style="margin:9px 0 14px">Tambahkan produk aktif pada master produk atau hubungkan resep HPP terlebih dahulu. Stok akan muncul setelah penerimaan atau produksi dan distribusi tercatat.</p>${S.role==='Owner'?'<button class="btn p" data-a="nav" data-v="produk">Kelola produk</button>':''}</div></div>`;
   if(ON.strict&&!S.cfg.outlets.some(o=>o.id===S.out&&o.hubLocation))return '<div class="pad"><div class="card cd">Belum ada outlet terhubung. Hubungkan lokasi pada master outlet di Manajemen.</div></div>';
+  const deficitN=outs.reduce((n,o)=>n+ready.filter(p=>Number(S.stock[o.id]?.[p.id]||0)<0).length,0);
   const lowN=outs.reduce((s,o)=>s+ready.filter(p=>S.stock[o.id][p.id]<=LOW).length,0);
   const wl=S.waste.filter(w=>S.role==='Owner'||(w.where==='toko'&&w.out===S.out)).sort((a,b)=>b.at-a.at);
   const wt=wl.filter(w=>dk(w.at)===addD(0)).reduce((s,w)=>s+w.val,0);
   const cell=(o,p)=>{const shared=o.stockKitchen===p.k&&(!p.src||p.src==='sendiri'),foreign=o.stockKitchen&&(!p.src||p.src==='sendiri')&&!shared;if(foreign)return '<td style="text-align:right;color:var(--mut)">—</td>';const v=Number(S.stock[o.id]?.[p.id]||0),c=v<=0?'var(--bad)':v<=LOW?'#8a6200':'var(--ink)',bg=v<=0?'var(--bad-l)':v<=LOW?'var(--warn-l)':'transparent';return `<td style="text-align:right;color:${c};background:${bg};font-weight:${v<=LOW?700:500}">${v}${S.role==='Owner'?` <button class="btn sm" data-a="outcount" data-k="${esc(o.id)}" data-id="${esc(p.id)}">Edit</button>`:''}</td>`};
-  return `<div class="pad">${OP.error?`<div class="note">${esc(OP.error)}</div>`:''}${OP.pending?'<div class="note">Ada transaksi belum terkonfirmasi. <button class="btn" data-a="opretry">Kirim ulang transaksi yang sama</button></div>':''}${lowN?`<div class="note">⚠️ ${lowN} produk stok menipis/habis di toko. Minta kirim dari central kitchen.</div>`:''}
+  return `<div class="pad">${OP.error?`<div class="note">${esc(OP.error)}</div>`:''}${OP.pending?'<div class="note">Ada transaksi belum terkonfirmasi. <button class="btn" data-a="opretry">Kirim ulang transaksi yang sama</button></div>':''}${deficitN?`<div class="note" style="color:var(--bad)">${deficitN} posisi stok minus. Hitung stok fisik dan lakukan koreksi atau catat produksi/penerimaan yang belum masuk.</div>`:''}${lowN?`<div class="note">⚠️ ${lowN} produk stok menipis/habis di toko. Minta kirim dari central kitchen.</div>`:''}
   <div class="toprow"><div class="note" style="margin:0;background:var(--bg);color:var(--mut)">Waste hari ini (nilai HPP): <b style="color:var(--ink)">${rp(wt)}</b>${S.hppDemo?' · <span style="color:#8a6200">HPP masih contoh</span>':''}</div><div class="sp"></div><button class="btn" data-a="stkopen" data-v="waste">🗑️ Catat sisa / rusak</button>${S.products.some(p=>p.src==='titip'&&p.active!==false)?'<button class="btn" data-a="sropen">↩️ Kembalikan ke penitip</button>':''}<button class="btn p" data-a="stkopen" data-v="recv">📥 Terima kiriman · ${esc(oname(S.out))}</button></div>
   <div class="card"><table><tr><th>Produk</th><th>Asal</th>${outs.map(o=>`<th style="text-align:right">${esc(o.n)}${o.stockKitchen?' · stok dapur':''}${o.id===S.out?' ●':''}</th>`).join('')}</tr>${ready.map(p=>`<tr><td>${p.e} <b>${esc(p.name)}</b></td><td><span class="bd gray">${KIT[p.k].s}</span></td>${outs.map(o=>cell(o,p)).join('')}</tr>`).join('')}</table></div>
   ${S.role==='Owner'?`<h3 style="margin:20px 0 10px">Riwayat koreksi stok outlet</h3><div class="card cd">${(OP.data?.events||[]).filter(e=>e.action==='outlet-count').map(e=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(e.name)} · ${esc(oname(e.outlet))}</b><div class="sm">${esc(e.by)} · ${dLabel(dk(e.at))} ${fT(e.at)} · ${esc(e.note)}</div></div><b>${e.previous} → ${e.qty} pcs</b></div>`).join('')||'<div class="sm">Belum ada catatan koreksi.</div>'}</div>`:''}
+  ${S.role==='Owner'?`<h3 style="margin:20px 0 10px">Riwayat penjualan dengan stok minus</h3><div class="card cd">${(OP.data?.deficitEvents||[]).slice(0,15).map(e=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b>${esc(e.productName)} · ${esc(e.outletName)}</b><div class="sm">${esc(e.name)} · ${dLabel(dk(e.at))} ${fT(e.at)}</div></div><b style="color:var(--bad)">${e.previous} → ${e.remaining} pcs</b></div>`).join('')||'<div class="sm">Belum ada penjualan dengan stok minus.</div>'}</div>`:''}
   <h3 style="margin:20px 0 10px">Riwayat waste</h3><div class="card"><table><tr><th>Waktu</th><th>Lokasi</th><th>Produk</th><th style="text-align:right">Qty</th><th>Alasan</th><th style="text-align:right">Nilai (HPP)</th><th>Oleh</th></tr>${wl.slice(0,12).map(w=>`<tr><td>${dLabel(dk(w.at))}, ${fT(w.at)}</td><td>${esc(wLoc(w))}</td><td>${esc(w.name)}</td><td style="text-align:right">${w.qty}</td><td>${esc(w.reason)}${w.note?`<div class="sm" style="color:var(--mut);font-size:12px">${esc(w.note)}</div>`:''}</td><td style="text-align:right"><b>${rp(w.val)}</b></td><td>${esc(w.by)}</td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;color:var(--mut)">Belum ada catatan waste</td></tr>'}</table></div></div>`;
 }
 
@@ -584,14 +589,14 @@ const VIEWS={promo:vPromo,produk:vProduk,wa:vWa,kasir:vKasir,pesanan:vPesanan,da
 /* ================= CART ================= */
 function addToCart(id){
   const p=PR[id],k=S.cart,ord=k.mode==='order';
-  if(!ord){if(p.po){toast('Produk ini hanya bisa lewat Pesanan (PO)');return}
-    const q=(k.items.find(i=>i.id===id)||{qty:0}).qty;if(q+1>S.stock[S.out][id]){toast('Stok '+p.name+' di toko ini tidak cukup');return}}
+  if(!ord){if(!retailEligible(p)){toast('Produk tidak tersedia untuk pembelian langsung di lokasi ini');return}
+    const q=k.items.filter(i=>i.id===id).reduce((sum,i)=>sum+i.qty,0);if(!allowNegativeStock()&&q+1>Number(S.stock[S.out]?.[id]||0)){toast('Stok '+p.name+' di toko ini tidak cukup');return}}
   const ex=k.items.find(i=>i.id===id&&!i.note);if(ex)ex.qty++;else k.items.push({id,qty:1,note:''});
   save();renderCart();
 }
 function setQty(ix,delta){
   const k=S.cart,i=k.items[ix];let n=i.qty+delta;
-  if(k.mode==='retail'&&delta>0){const tot=k.items.filter(x=>x.id===i.id).reduce((s,x)=>s+x.qty,0);const max=S.stock[S.out][i.id];if(tot+delta>max){n=i.qty+Math.max(0,max-tot);toast('Dibatasi stok toko ('+max+')')}}
+  if(k.mode==='retail'&&delta>0&&!allowNegativeStock()){const tot=k.items.filter(x=>x.id===i.id).reduce((s,x)=>s+x.qty,0);const max=Number(S.stock[S.out]?.[i.id]||0);if(tot+delta>max){n=i.qty+Math.max(0,max-tot);toast('Dibatasi stok toko ('+max+')')}}
   i.qty=n;if(i.qty<=0)k.items.splice(ix,1);save();renderCart();
 }
 
@@ -710,7 +715,7 @@ function drawStk(){
 const H={
   nav:d=>{if(HUB_EMBED&&d.v==='produk'){window.parent.postMessage({type:'erlys-hub:navigate',view:'produk'},location.origin);return;}S.view=d.v;render()},cat:d=>{S.cat=d.v;S.view='kasir';render()},add:d=>addToCart(d.v),
   qp:d=>setQty(+d.v,1),qm:d=>setQty(+d.v,-1),qbig:d=>setQty(+d.v,10),
-  mode:d=>{const k=S.cart;if(k.mode!==d.v)k.pointUsed=0;if(d.v==='retail'&&k.mode==='order'){const before=k.items.length;k.items=k.items.filter(i=>!PR[i.id].po);k.items.forEach(i=>{i.qty=Math.min(i.qty,Math.max(0,S.stock[S.out][i.id]))});k.items=k.items.filter(i=>i.qty>0);if(k.items.length<before)toast('Beberapa produk dihapus (hanya untuk pesanan / stok kurang)')}k.mode=d.v;save();render()},
+  mode:d=>{const k=S.cart;if(k.mode!==d.v)k.pointUsed=0;if(d.v==='retail'&&k.mode==='order'){const before=k.items.length;k.items=k.items.filter(i=>retailEligible(PR[i.id]));if(!allowNegativeStock()){const used=new Map();k.items.forEach(i=>{const q=used.get(i.id)||0;i.qty=Math.min(i.qty,Math.max(0,Number(S.stock[S.out]?.[i.id]||0)-q));used.set(i.id,q+i.qty)})}k.items=k.items.filter(i=>i.qty>0);if(k.items.length<before)toast('Beberapa produk dihapus (hanya untuk pesanan / stok kurang)')}k.mode=d.v;save();render()},
   clear:()=>{S.cart.items=[];S.cart.disc=null;S.cart.pointUsed=0;S.cart.cust=null;S.waDraft=null;S.waRef=null;save();renderCart()},
   custpick:()=>openCustomerPicker(),
   pointpick:()=>pointPicker(),
@@ -764,7 +769,9 @@ function finishPay(){
     if(P.credit&&(!P.custName?.trim()||!P.dueDate||P.dueDate<addD(0)||pd>=P.due)){toast('Isi pelanggan, jatuh tempo dan pastikan ada sisa piutang');return;}
 
     const cart=S.cart,t=totals(cart.items,cart.disc),lines=normLines(P.lines,t.total),at=Date.now();
-    cart.items.forEach(i=>S.stock[S.out][i.id]=Math.max(0,S.stock[S.out][i.id]-i.qty));
+    if(!cart.items.length||cart.items.some(i=>!retailEligible(PR[i.id]))){toast('Periksa produk pada keranjang.');return}
+    const shortages=cartShortages();if(shortages.length){if(!allowNegativeStock()){toast('Stok tidak mencukupi. Koreksi stok atau kurangi jumlah.');return}if(!confirm('Stok sistem kurang untuk '+shortages.map(([id])=>PR[id].name).join(', ')+'. Pastikan barang fisik tersedia. Stok akan menjadi minus. Lanjutkan transaksi?'))return;}
+    cart.items.forEach(i=>S.stock[S.out][i.id]=Number(S.stock[S.out][i.id]||0)-i.qty);
     const h={id:nid('h'),no:'#'+pad(++S.seq).padStart(4,'0'),out:S.out,items:cart.items.map(i=>({id:i.id,name:PR[i.id].name,qty:i.qty,price:PR[i.id].price,hpp:hpp(i.id)||null})),...t,...(P.credit||P.custId?{cust:{...(P.custId?{id:P.custId}:{}),name:P.custName.trim(),tel:(P.custTel||'').trim()}}:{}),...(P.credit?{credit:true,dueDate:P.dueDate}:{}),pays:P.credit?lines.map(l=>({...l,id:crypto.randomUUID(),at,shift:curShift()?.id||null})):lines,change:Math.max(0,pd-t.total),at,by:who()};
     S.history.push(h);S.cart={mode:'retail',items:[],disc:null};save();render();showReceipt(h);
   }else if(k==='po'){
@@ -1445,7 +1452,7 @@ function opForm(action,k,shipmentId,selected){
  modal(`<div class="mh"><h3>${esc(opLabel[action])}</h3><button class="btn sm" data-a="close">✕</button></div><div class="mb">${html}<label class="lbl">Catatan / sumber / alasan</label><input class="inp" id="op_note" ${count?'placeholder="Wajib: alasan koreksi atau hasil opname"':''}></div><div class="mf"><button class="btn" data-a="close">Batal</button><button class="btn p" data-a="opsubmit">Konfirmasi</button></div>`)
  if(count){
   if(selected)$('#op_item').value=selected;
-  const updateCount=()=>{const id=$('#op_item').value,map=action==='outlet-count'?d.outletStock:material?d.raw:d.finished;OP.expected=Number(map?.[k+':'+id]||0);$('#op_before').textContent=id?'Stok tercatat: '+OP.expected.toLocaleString('id-ID')+' · Masukkan jumlah fisik terbaru, bukan selisih.':'Pilih item untuk melihat stok tercatat.';$('#op_qty').value=id?String(OP.expected):'';};
+  const updateCount=()=>{const id=$('#op_item').value,map=action==='outlet-count'?d.outletStock:material?d.raw:d.finished;OP.expected=Number(map?.[k+':'+id]||0);$('#op_before').textContent=id?'Stok tercatat: '+OP.expected.toLocaleString('id-ID')+' · Masukkan jumlah fisik terbaru, bukan selisih.':'Pilih item untuk melihat stok tercatat.';$('#op_qty').value=id&&OP.expected>=0?String(OP.expected):'';};
   $('#op_item').onchange=updateCount;updateCount();
  }
  if(action.startsWith('produce')){

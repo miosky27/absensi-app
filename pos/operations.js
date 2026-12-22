@@ -33,7 +33,8 @@ function createOperations({store,options,serialize,recipeMaster}){
   const today=day(Date.now()),plans=Object.values(state.plans||{}).filter(p=>p.date===today&&kitchens.includes(p.kitchen)).map(p=>({...p,actual:state.events.filter(e=>e.action==='produce'&&e.kitchen===p.kitchen&&e.productId===p.productId&&day(e.at)===today).reduce((n,e)=>n+e.qty,0)}));
   const minimum=Object.fromEntries(Object.entries(state.minimum||{}).filter(([k])=>kitchens.includes(k.split(':')[0])));
   const recipes=Object.fromEntries(products.filter(p=>kitchens.includes(p.kitchen)&&p.recipeId).flatMap(p=>{const r=h.produk.find(r=>r.id===p.recipeId&&r.aktif!==false);return r?[[p.id,recipeAmounts(r,1)]]:[]}));
-  return {kitchens,orders,plans,minimum,recipes,today,outletProducts:owner?outletProducts:[],outletStock:owner?outletStock:{},materials:kitchens.length?materials:[],products,raw:Object.fromEntries(Object.entries(state.raw).filter(([k])=>kitchens.includes(k.split(':')[0]))),finished:Object.fromEntries(Object.entries(state.finished).filter(([k])=>kitchens.includes(k.split(':')[0]))),outlets:(cfg.outlets||[]).filter(x=>!x.stockKitchen&&(owner||kitchens.length||outlets(x.id))).map(x=>({id:x.id,name:x.n})),shipments,events:state.events.filter(allowedEvent).slice(-80).reverse()};
+  const deficitEvents=owner?(await store.list('hubStockAudit')).filter(x=>x.deficit).slice(-50).reverse().map(x=>({...x,productName:outletProducts.find(p=>p.id===x.position.split(':')[1])?.name||x.position.split(':')[1],outletName:(cfg.outlets||[]).find(o=>o.id===x.position.split(':')[0])?.n||''})):[]; 
+  return {deficitEvents,kitchens,orders,plans,minimum,recipes,today,outletProducts:owner?outletProducts:[],outletStock:owner?outletStock:{},materials:kitchens.length?materials:[],products,raw:Object.fromEntries(Object.entries(state.raw).filter(([k])=>kitchens.includes(k.split(':')[0]))),finished:Object.fromEntries(Object.entries(state.finished).filter(([k])=>kitchens.includes(k.split(':')[0]))),outlets:(cfg.outlets||[]).filter(x=>!x.stockKitchen&&(owner||kitchens.length||outlets(x.id))).map(x=>({id:x.id,name:x.n})),shipments,events:state.events.filter(allowedEvent).slice(-80).reverse()};
  }
  function apply(me,b){
   return serialize(async()=>{
@@ -45,7 +46,7 @@ function createOperations({store,options,serialize,recipeMaster}){
    const h=options.getHubHpp(),cfg=await store.get('cfg','main')||{},products=await store.list('products'),m=await recipeMaster();
    const e={id:b.id,action:b.action,at:Date.now(),by:me.name,actor:me.id,note:String(b.note||'').trim().slice(0,300),fingerprint};
    const ops=[];
-   function change(map,k,delta){const v=rounded((map[k]||0)+delta);if(v<0)throw err('Stok tidak cukup: '+k,409);if(!Number.isFinite(v)||v>1e12)throw err('Jumlah stok tidak valid');map[k]=v}
+   function change(map,k,delta){const v=rounded((map[k]||0)+delta);if(v<0&&!(map===state.finished&&delta>0))throw err('Stok tidak cukup: '+k,409);if(!Number.isFinite(v)||v>1e12)throw err('Jumlah stok tidak valid');map[k]=v}
    function product(id,k){const p=products.find(x=>x.id===id&&x.active!==false&&x.k===k&&(!x.src||x.src==='sendiri'));if(!p)throw err('Produk produksi sendiri tidak ditemukan di dapur ini');return p}
    function material(id){const p=h.bahan.find(x=>x.id===id&&x.aktif!==false);if(!p)throw err('Bahan aktif tidak ditemukan');return p}
    if(b.action==='plan'){
@@ -62,7 +63,7 @@ function createOperations({store,options,serialize,recipeMaster}){
     if(!raw&&p.po)throw err('Produk PO tidak termasuk stok retail');
     if(!raw&&!Number.isSafeInteger(q))throw err('Jumlah produk harus bilangan bulat');
     const map=b.action==='minimum'?(state.minimum=state.minimum||{}):raw?state.raw:state.finished,previous=map[k]||0;
-    if(b.expected!==undefined&&nonnegative(b.expected)!==previous)throw err('Stok telah berubah. Muat ulang dan hitung kembali.',409);
+    if(b.expected!==undefined&&(!Number.isFinite(Number(b.expected))||Number(b.expected)!==previous))throw err('Stok telah berubah. Muat ulang dan hitung kembali.',409);
     map[k]=q;Object.assign(e,{kitchen:b.kitchen,materialId:raw?p.id:undefined,productId:raw?undefined:p.id,name:raw?p.nama:p.name,qty:q,previous,delta:rounded(q-previous),unit:raw?p.satuan:'pcs'});
    }else if(b.action==='outlet-count'){
     if(me.role!=='Owner')throw err('Koreksi stok outlet khusus Owner',403);
@@ -75,7 +76,7 @@ function createOperations({store,options,serialize,recipeMaster}){
     if(outlet.stockKitchen&&(!p.src||p.src==='sendiri')&&!shared)throw err('Produk dapur lain tidak memiliki stok jual di Central Kitchen Kue Basah.');
 
     if(!Number.isSafeInteger(q))throw err('Jumlah produk harus bilangan bulat');
-    if(nonnegative(b.expected)!==previous)throw err('Stok telah berubah. Muat ulang dan hitung kembali.',409);
+    if(b.expected==null||b.expected===''||!Number.isSafeInteger(Number(b.expected))||Number(b.expected)!==previous)throw err('Stok telah berubah. Muat ulang dan hitung kembali.',409);
     const delta=q-previous;
     if(shared)state.finished[fk]=q;else if(delta)ops.push({col:'stock',id:k,delta});
     Object.assign(e,{outlet:outlet.id,productId:p.id,name:p.name,qty:q,previous,delta,unit:'pcs'});
