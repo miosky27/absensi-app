@@ -3350,8 +3350,24 @@ function reasonLabelAbsen(reason) {
           trx: data.trx,
           perluDicatat: keu.itemPerluDicatat(data, kasbonList, locks),
           piutangKaryawan: keu.piutangKaryawan(kasbonList, readJSON(KASBON_PAYMENTS_FILE)),
-          kategori: { masuk: keu.MANUAL_MASUK, keluar: keu.KATEGORI_KELUAR, metode: keu.METODE_BAYAR, lokasi: keu.LOKASI, divisi: keu.DIVISI },
+          customCategories:data.customCategories||{masuk:[],keluar:[]},
+          kategori: { masuk: keu.categories(data,'masuk'), keluar: keu.categories(data,'keluar'), metode: keu.METODE_BAYAR, lokasi: keu.LOKASI, divisi: keu.DIVISI },
         });
+      }
+      if (pathName === '/api/keuangan/piutang' && req.method === 'GET') {
+        const inv=readJSON(INVOICE_FILE), fin=readJSON(KEUANGAN_FILE);
+        const rows=inv.invoice.map(i=>invoice.ringkas(i,fin)).filter(i=>!i.batal&&i.sisa>0).map(i=>({source:'invoice',id:i.id,number:i.nomor,name:inv.pelanggan.find(p=>p.id===i.pelangganId)?.nama||'',total:i.total,paid:i.dibayar,remaining:i.sisa}));
+        if(embeddedPos){
+          const pos=await embeddedPos.customerPurchases();
+          for(const [source,list] of [['retail',pos.history.filter(h=>h.credit&&!h.demo)],['order',pos.orders.filter(o=>o.status!=='cancel'&&!o.demo)]]){
+            for(const n of list){const total=source==='retail'?n.total:n.t?.total,paid=(n.pays||[]).reduce((a,p)=>a+p.a,0);if(total>paid)rows.push({source,id:n.id,number:n.no||n.code,name:n.cust?.name||'',total,paid,remaining:total-paid});}
+          }
+        }
+        return sendJSON(res,200,{rows});
+      }
+      if(pathName==='/api/keuangan/kategori'&&req.method==='POST'){
+        const body=await bacaBody();data=readJSON(KEUANGAN_FILE);
+        try{keu.saveCategory(data,body);writeJSON(KEUANGAN_FILE,data);return sendJSON(res,200,{ok:true});}catch(e){return sendJSON(res,e.status||500,{error:e.message});}
       }
       if (['/api/keuangan/import/preview','/api/keuangan/import/commit'].includes(pathName) && req.method === 'POST') {
         try {
@@ -3408,8 +3424,38 @@ function reasonLabelAbsen(reason) {
       if (pathName === '/api/keuangan/trx' && req.method === 'POST') {
         const body = await bacaBody();
         data=readJSON(KEUANGAN_FILE);
+        const requestId=typeof body.requestId==='string'&&/^[a-zA-Z0-9_-]{12,80}$/.test(body.requestId)?body.requestId:null;
+        if(requestId&&data.trx.some(t=>t.requestId===requestId))return sendJSON(res,409,{error:'Transaksi ini sudah dicatat. Tutup formulir dan periksa riwayat.'});
+        if(body.jenis==='masuk'&&keu.LINKED.includes(body.kategori)){
+          try{
+            if(!keu.LOKASI.includes(body.lokasi)||!keu.DIVISI.includes(body.divisi)||!keu.METODE_BAYAR.includes(body.metode))throw Object.assign(Error('Pilih lokasi, divisi dan metode bayar.'),{status:400});
+            if(body.source==='invoice'){
+              const inv=readJSON(INVOICE_FILE),p=invoice.bayar(inv,data,body.noteId,body);
+              if(requestId)data.trx.find(t=>t.id===p.trxId).requestId=requestId;
+              writeMany([[KEUANGAN_FILE,data],[INVOICE_FILE,inv]]);return sendJSON(res,200,{ok:true,pembayaran:p});
+            }
+            if(!embeddedPos)throw Object.assign(Error('POS tidak tersedia.'),{status:409});
+            const result=await embeddedPos.financeSettlement(body,ref=>{
+              const fresh=readJSON(KEUANGAN_FILE);
+              if(requestId&&fresh.trx.some(t=>t.requestId===requestId))throw Object.assign(Error('Transaksi ini sudah dicatat.'),{status:409});
+              const trx=keu.trxSistem(fresh,{...body,lokasi:keu.LOKASI.find(x=>x===ref.lokasi||x===ref.namaOutlet)||body.lokasi,ket:[ref.nota,ref.pelanggan,body.ket].filter(Boolean).join(' · '),ref:{tipe:'pos-payment',id:ref.id}});
+              if(requestId)trx.requestId=requestId;
+              return [[KEUANGAN_FILE,fresh]];
+            });
+            return sendJSON(res,200,result);
+          }catch(e){return sendJSON(res,e.status||400,{error:e.message});}
+        }
+        if(body.jenis==='masuk'&&body.kategori==='Penjualan konsinyasi'&&Number(body.komisi)>0){
+          try{
+            const fee=Number(body.komisi),gross=Number(body.jumlah);
+            if(!Number.isSafeInteger(fee)||fee>=gross)throw Object.assign(Error('Komisi harus lebih kecil dari penjualan bruto.'),{status:400});
+            const a=keu.buatTransaksi(data,body,sumber()),b=keu.buatTransaksi(data,{...body,jenis:'keluar',kategori:'Komisi & biaya konsinyasi',jumlah:fee},sumber());
+            const id=keu.newId();if(requestId)a.requestId=requestId;a.ref={tipe:'konsinyasi',id};b.ref={tipe:'konsinyasi',id};data.trx.push(a,b);writeJSON(KEUANGAN_FILE,data);return sendJSON(res,200,{ok:true,trx:a});
+          }catch(e){return sendJSON(res,e.status||400,{error:e.message});}
+        }
         let t;
         try { t = keu.buatTransaksi(data, body, sumber()); } catch (e) { return sendJSON(res, e.status || 500, { error: e.message }); }
+        if(requestId)t.requestId=requestId;
         data.trx.push(t);
         writeJSON(KEUANGAN_FILE, data);
         return sendJSON(res, 200, { ok: true, trx: t });
@@ -3424,7 +3470,9 @@ function reasonLabelAbsen(reason) {
         const t = data.trx.find((x) => x.id === mBatal[1]);
         if (!t) return sendJSON(res, 404, { error: 'Transaksi tidak ditemukan.' });
         if (t.batal) return sendJSON(res, 400, { error: 'Transaksi sudah dibatalkan.' });
-        Object.assign(t, { batal: true, alasanBatal: alasan, dibatalkan: new Date().toISOString() });
+        if(t.ref?.tipe==='pos-payment')return sendJSON(res,409,{error:'Pembayaran terhubung nota POS. Koreksi harus dilakukan melalui alur rekonsiliasi manajemen; tidak boleh membatalkan kas saja.'});
+        const targets=t.ref?.tipe==='konsinyasi'?data.trx.filter(x=>x.ref?.tipe==='konsinyasi'&&x.ref.id===t.ref.id):[t];
+        for(const x of targets)Object.assign(x, { batal: true, alasanBatal: alasan, dibatalkan: new Date().toISOString() });
         writeJSON(KEUANGAN_FILE, data);
         return sendJSON(res, 200, { ok: true });
       }
